@@ -1175,6 +1175,8 @@ static void makeComponentAvailable(UBYTE &state)
 /* process the results of a completed research topic */
 void researchResult(UDWORD researchIndex, UBYTE player, bool bDisplay, STRUCTURE *psResearchFacility, bool bTrigger)
 {
+	if (researchIndex < asResearch.size() && asResearch[researchIndex].id == "R-Vehicle-Body14") { return; }
+	
 	ASSERT_OR_RETURN(, researchIndex < asResearch.size(), "Invalid research index %u", researchIndex);
 	ASSERT_OR_RETURN(, player < MAX_PLAYERS, "invalid player: %" PRIu8 "", player);
 
@@ -1183,7 +1185,7 @@ void researchResult(UDWORD researchIndex, UBYTE player, bool bDisplay, STRUCTURE
 	//the message gets sent to console
 	char						consoleMsg[MAX_RESEARCH_MSG_SIZE];
 
-	syncDebug("researchResult(%u, %u, …)", researchIndex, player);
+	syncDebug("researchResult(%u, %u, ???)", researchIndex, player);
 
 	MakeResearchCompleted(&asPlayerResList[player][researchIndex]);
 

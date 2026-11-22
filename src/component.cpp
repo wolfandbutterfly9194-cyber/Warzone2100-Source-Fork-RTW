@@ -496,10 +496,26 @@ static bool displayCompObj(const DROID *psDroid, bool bButton, const glm::mat4& 
 		modifiedModelMatrix *= glm::translate(glm::vec3(0.f, -world_coord(1) / 2.3f, 0.f));
 	}
 
+	int mainPropMask = 3;
+if (psShBp && psShBp->numExtraHulls > 0 && psPropStats && psPropStats->propulsionType != PROPULSION_TYPE_HOVER) {
+bool hasL = false, hasR = false;
+for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) {
+float ox = psShBp->extraHulls[hIdx].offX, oz = psShBp->extraHulls[hIdx].offZ;
+if (std::fabs(oz) < 26.0f * psShBp->bodyScaleZ) {
+if (ox < -6.0f && -ox < 52.0f * psShBp->bodyScaleX) hasL = true;
+if (ox > 6.0f && ox < 52.0f * psShBp->bodyScaleX) hasR = true;
+}
+}
+if (hasL) mainPropMask &= ~1;
+if (hasR) mainPropMask &= ~2;
+if (mainPropMask == 0) mainPropMask = 3;
+}
+	glm::mat4 curPropMat = propMat;
+	if (psShBp && (psShBp->numExtraHulls > 0 || psShBp->hullVariant >= 1)) { int mbIdx = psDroid->asBits[COMP_BODY]; float wMul = 1.0f; if (mbIdx >= 0 && asBodyStats[mbIdx].pIMD && asBodyStats[mbIdx].pIMD->displayModel()) wMul = std::max<float>(0.85f, float(asBodyStats[mbIdx].pIMD->displayModel()->max.x - asBodyStats[mbIdx].pIMD->displayModel()->min.x) / 22.0f); float sideSpread = ((psShBp->hullVariant == 1) ? 6.8f : ((psShBp->hullVariant == 2) ? 11.2f : ((psShBp->hullVariant == 3) ? ((psShBp->bodyId == "Body13SUP") ? 14.2f : 12.2f) : 0.0f))) * wMul; float minHX = -sideSpread * -0.18f, maxHX = sideSpread * -0.18f, minHZ = 0.0f, maxHZ = 0.0f; for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) { minHX = std::min<float>(minHX, psShBp->extraHulls[hIdx].offX); maxHX = std::max<float>(maxHX, psShBp->extraHulls[hIdx].offX); minHZ = std::min<float>(minHZ, psShBp->extraHulls[hIdx].offZ); maxHZ = std::max<float>(maxHZ, psShBp->extraHulls[hIdx].offZ); } float spanZ = (psShBp->hullVariant >= 2) ? 1.0f : (1.0f + (maxHZ - minHZ) / 40.0f); float midZ = (psShBp->hullVariant >= 2) ? 0.0f : ((minHZ + maxHZ) * 0.5f); float sideX = leftFirst ? minHX : maxHX; curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sideX, psShBp->propOffsetY, psShBp->propOffsetZ + midZ)) * glm::scale(glm::vec3(psShBp->propScaleX, psShBp->propScaleY, psShBp->propScaleZ * spanZ)); }
 	const iIMDBaseShape *psShapeProp = (leftFirst ? getLeftPropulsionIMD(psDroid) : getRightPropulsionIMD(psDroid));
 	if (psShapeProp)
 	{
-		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, propMat, viewMatrix, -(psDroid->heightAboveMap)))
+		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, curPropMat, viewMatrix, -(psDroid->heightAboveMap)))
 		{
 			didDrawSomething = true;
 		}
@@ -528,6 +544,65 @@ static bool displayCompObj(const DROID *psDroid, bool bButton, const glm::mat4& 
     // psShBp declared above propulsion
 	glm::mat4 bodyMat = modifiedModelMatrix;
 	if (psShBp) { bodyMat = bodyMat * glm::translate(glm::vec3(0.f, psShBp->bodyOffsetY, psShBp->bodyOffsetZ)) * glm::scale(glm::vec3(psShBp->bodyScaleX, psShBp->bodyScaleY, psShBp->bodyScaleZ)); }
+if (psShBp && (psShBp->numExtraHulls > 0 || psShBp->hullVariant >= 1)) {
+int mainB = psDroid->asBits[COMP_BODY];
+const iIMDShape* mainBImd = (mainB >= 0 && asBodyStats[mainB].pIMD) ? asBodyStats[mainB].pIMD->displayModel() : nullptr;
+for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) {
+if (mainBImd) {
+float jx = psShBp->extraHulls[hIdx].offX * 0.5f, jy = psShBp->bodyOffsetY + psShBp->extraHulls[hIdx].offY * 0.5f, jz = psShBp->bodyOffsetZ + psShBp->extraHulls[hIdx].offZ * 0.5f;
+float bw = std::max<float>(0.65f, std::fabs(psShBp->extraHulls[hIdx].offX) / 22.0f);
+float bl = std::max<float>(0.65f, std::fabs(psShBp->extraHulls[hIdx].offZ) / 26.0f);
+glm::mat4 jMat = modifiedModelMatrix * glm::translate(glm::vec3(jx, jy - 0.35f, jz)) * glm::scale(glm::vec3(bw * psShBp->bodyScaleX, 0.62f * psShBp->bodyScaleY, bl * psShBp->bodyScaleZ));
+if (pie_Draw3DShape(mainBImd, 0, colour, brightness, pieFlag, iPieData, jMat, viewMatrix, -(psDroid->heightAboveMap + jy))) didDrawSomething = true;
+}
+}
+for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) {
+int hbIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(psShBp->extraHulls[hIdx].bodyId));
+const iIMDShape* hImd = (hbIdx >= 0 && asBodyStats[hbIdx].pIMD) ? asBodyStats[hbIdx].pIMD->displayModel() : nullptr;
+if (hImd) {
+glm::mat4 hMat = modifiedModelMatrix * glm::translate(glm::vec3(psShBp->extraHulls[hIdx].offX, psShBp->bodyOffsetY + psShBp->extraHulls[hIdx].offY, psShBp->bodyOffsetZ + psShBp->extraHulls[hIdx].offZ)) * glm::rotate(UNDEG(psShBp->extraHulls[hIdx].yaw), glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3(psShBp->extraHulls[hIdx].scaleX, psShBp->extraHulls[hIdx].scaleY, psShBp->extraHulls[hIdx].scaleZ));
+if (pie_Draw3DShape(hImd, 0, colour, brightness, pieFlag, iPieData, hMat, viewMatrix, -(psDroid->heightAboveMap + psShBp->bodyOffsetY + psShBp->extraHulls[hIdx].offY))) didDrawSomething = true;
+}
+}
+}
+if (psShBp && psShBp->numExtraProps > 0) {
+int mainBodyIdx = psDroid->asBits[COMP_BODY];
+for (int epIdx = 0; epIdx < std::min(4, psShBp->numExtraProps); ++epIdx) {
+int pSub = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(psShBp->extraProps[epIdx].propId));
+if (pSub >= 0) {
+glm::mat4 epMat = modifiedModelMatrix * glm::translate(glm::vec3(psShBp->extraProps[epIdx].offX, psShBp->propOffsetY + psShBp->extraProps[epIdx].offY + 0.16f * (epIdx + 1), psShBp->propOffsetZ + psShBp->extraProps[epIdx].offZ)) * glm::scale(glm::vec3(psShBp->extraProps[epIdx].scaleX, psShBp->extraProps[epIdx].scaleY, psShBp->extraProps[epIdx].scaleZ));
+if (mainBodyIdx >= 0 && !asBodyStats[mainBodyIdx].ppIMDList.empty()) {
+int mask = 3;
+if (psShBp->hullVariant != 2 && asPropulsionStats[pSub].propulsionType != PROPULSION_TYPE_HOVER) {
+float px = psShBp->extraProps[epIdx].offX, pz = psShBp->extraProps[epIdx].offZ;
+bool hasL = false, hasR = false;
+auto chk = [&](float ox, float oz) {
+if (std::fabs(oz - pz) < 26.0f * psShBp->bodyScaleZ) {
+if (ox < px - 6.0f && px - ox < 52.0f * psShBp->bodyScaleX) hasL = true;
+if (ox > px + 6.0f && ox - px < 52.0f * psShBp->bodyScaleX) hasR = true;
+}
+};
+if (std::hypot(px, pz) > 5.0f) chk(0.0f, 0.0f);
+for (int h = 0; h < std::min(4, psShBp->numExtraHulls); ++h) {
+if (std::hypot(psShBp->extraHulls[h].offX - px, psShBp->extraHulls[h].offZ - pz) > 5.0f)
+chk(psShBp->extraHulls[h].offX, psShBp->extraHulls[h].offZ);
+}
+if (hasL) mask &= ~1;
+if (hasR) mask &= ~2;
+if (mask == 0) mask = 3;
+}
+for (int side = 0; side < NUM_PROP_SIDES; ++side) {
+if ((side == LEFT_PROP && !(mask & 1)) || (side == RIGHT_PROP && !(mask & 2))) continue;
+const iIMDShape* pImd = asBodyStats[mainBodyIdx].ppIMDList[pSub * NUM_PROP_SIDES + side] ? asBodyStats[mainBodyIdx].ppIMDList[pSub * NUM_PROP_SIDES + side]->displayModel() : nullptr;
+if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMat, viewMatrix, -(psDroid->heightAboveMap + psShBp->propOffsetY))) didDrawSomething = true;
+}
+} else if (asPropulsionStats[pSub].pIMD) {
+const iIMDShape* pImd = asPropulsionStats[pSub].pIMD->displayModel();
+if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMat, viewMatrix, -(psDroid->heightAboveMap + psShBp->propOffsetY))) didDrawSomething = true;
+}
+}
+}
+}
 	const iIMDBaseShape *psBaseShapeBody = BODY_IMD(psDroid, psDroid->player);
 	const iIMDShape *psShapeBody = (psBaseShapeBody) ? psBaseShapeBody->displayModel() : nullptr;
 	if (psShapeBody)
@@ -640,7 +715,7 @@ static bool displayCompObj(const DROID *psDroid, bool bButton, const glm::mat4& 
                             if (shM) { if (pie_Draw3DShape(shM, 0, colour, brightness, pieFlag, iPieData, tMat, viewMatrix, -hT)) didDrawSomething = true; if (!shM->connectors.empty()) { tMat *= glm::translate(glm::vec3(shM->connectors[0].xzy())); hT += shM->connectors[0].z; } }
                             tMat *= glm::translate(glm::vec3(0.f, 0.f, (float)rec)) * glm::rotate(UNDEG(rot.pitch), glm::vec3(1.f, 0.f, 0.f));
                             const iIMDShape* shG = asWeaponStats[wStat].pIMD ? asWeaponStats[wStat].pIMD->displayModel() : nullptr;
-                            if (shG && pie_Draw3DShape(shG, 0, colour, brightness, pieFlag, iPieData, tMat, viewMatrix, -hT)) didDrawSomething = true;
+                            if (shG && pie_Draw3DShape(shG, 0, colour, brightness, pieFlag, iPieData, tMat, viewMatrix, -hT)) didDrawSomething = true; if (psDroid->numWeaps > 0 && psDroid->asWeaps[weapSlot].lastFired > 0 && gameTime >= psDroid->asWeaps[weapSlot].lastFired && (gameTime - psDroid->asWeaps[weapSlot].lastFired) < 85 && asWeaponStats[wStat].pMuzzleGraphic) { const iIMDShape* shF = asWeaponStats[wStat].pMuzzleGraphic->displayModel(); if (shF) { glm::mat4 fMat = tMat; if (!shG->connectors.empty()) fMat *= glm::translate(glm::vec3(shG->connectors[0].xzy())); pie_Draw3DShape(shF, 0, colour, brightness, pie_ADDITIVE, 200, fMat, viewMatrix, -hT); } }
                         }
                         break;
                     }
@@ -801,10 +876,35 @@ static bool displayCompObj(const DROID *psDroid, bool bButton, const glm::mat4& 
 	}
 
 	// now render the other propulsion side
-	psShapeProp = (leftFirst ? getRightPropulsionIMD(psDroid) : getLeftPropulsionIMD(psDroid));
+	if (psShBp && (psShBp->numExtraHulls > 0 || psShBp->hullVariant >= 1)) {
+int mainB = psDroid->asBits[COMP_BODY];
+const iIMDShape* mainBImd = (mainB >= 0 && asBodyStats[mainB].pIMD) ? asBodyStats[mainB].pIMD->displayModel() : nullptr;
+for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) {
+if (mainBImd) {
+float jx = psShBp->extraHulls[hIdx].offX * 0.5f, jy = psShBp->bodyOffsetY + psShBp->extraHulls[hIdx].offY * 0.5f, jz = psShBp->bodyOffsetZ + psShBp->extraHulls[hIdx].offZ * 0.5f;
+float bw = std::max<float>(0.65f, std::fabs(psShBp->extraHulls[hIdx].offX) / 22.0f);
+float bl = std::max<float>(0.65f, std::fabs(psShBp->extraHulls[hIdx].offZ) / 26.0f);
+glm::mat4 jMat = modifiedModelMatrix * glm::translate(glm::vec3(jx, jy - 0.35f, jz)) * glm::scale(glm::vec3(bw * psShBp->bodyScaleX, 0.62f * psShBp->bodyScaleY, bl * psShBp->bodyScaleZ));
+if (pie_Draw3DShape(mainBImd, 0, colour, brightness, pieFlag, iPieData, jMat, viewMatrix, -(psDroid->heightAboveMap + jy))) didDrawSomething = true;
+}
+}
+	curPropMat = propMat;
+		int mbIdx = psDroid->asBits[COMP_BODY]; float wMul = 1.0f; if (mbIdx >= 0 && asBodyStats[mbIdx].pIMD && asBodyStats[mbIdx].pIMD->displayModel()) wMul = std::max<float>(0.85f, float(asBodyStats[mbIdx].pIMD->displayModel()->max.x - asBodyStats[mbIdx].pIMD->displayModel()->min.x) / 22.0f); float sideSpread = ((psShBp->hullVariant == 1) ? 6.8f : ((psShBp->hullVariant == 2) ? 11.2f : ((psShBp->hullVariant == 3) ? ((psShBp->bodyId == "Body13SUP") ? 14.2f : 12.2f) : 0.0f))) * wMul; float minHX = -sideSpread * -0.18f, maxHX = sideSpread * -0.18f, minHZ = 0.0f, maxHZ = 0.0f;
+                for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) {
+                        minHX = std::min<float>(minHX, psShBp->extraHulls[hIdx].offX);
+                        maxHX = std::max<float>(maxHX, psShBp->extraHulls[hIdx].offX);
+                        minHZ = std::min<float>(minHZ, psShBp->extraHulls[hIdx].offZ);
+                        maxHZ = std::max<float>(maxHZ, psShBp->extraHulls[hIdx].offZ);
+                }
+                float spanZ = (psShBp->hullVariant >= 2) ? 1.0f : (1.0f + (maxHZ - minHZ) / 40.0f);
+                float midZ = (psShBp->hullVariant >= 2) ? 0.0f : ((minHZ + maxHZ) * 0.5f);
+                float sideX2 = leftFirst ? maxHX : minHX;
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sideX2, psShBp->propOffsetY, psShBp->propOffsetZ + midZ)) * glm::scale(glm::vec3(psShBp->propScaleX, psShBp->propScaleY, psShBp->propScaleZ * spanZ));
+        }
+        psShapeProp = (leftFirst ? getRightPropulsionIMD(psDroid) : getLeftPropulsionIMD(psDroid));
 	if (psShapeProp)
 	{
-		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, propMat, viewMatrix, -(psDroid->heightAboveMap)))
+		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, curPropMat, viewMatrix, -(psDroid->heightAboveMap)))
 		{
 			didDrawSomething = true;
 		}

@@ -1,3 +1,4 @@
+extern bool bUsaSimulatorMode;
 #include <array>
 #include "usa_overworld_ui.h"
 #include "usa_campaign_state.h"
@@ -108,7 +109,7 @@ namespace
             PHYSFS_close(bf);
         }
 
-        bUsaPrebattle = false;
+        bUsaSimulatorMode = false; PHYSFS_delete("tests/usa_sim.flag"); bUsaPrebattle = false;
         bUsaStripVanillaLobby = (USA_RESTORE_VANILLA_SKIRMISH == 0);
         bUsaSessionActive = true;
 
@@ -248,7 +249,7 @@ bool runUsaOverworldUi()
             if (hitRect(mx, my, bx0, static_cast<int>(270 * sy), bw, bh)) { camp.loadFromPhysfs(); systemMenuOpen = false; overworldStatus = "Campaign loaded from usa_campaign_save.txt."; return true; }
             if (hitRect(mx, my, bx0, static_cast<int>(320 * sy), bw, bh)) { systemMenuOpen = false; usaOpenOptionsMenu(); return true; }
             if (hitRect(mx, my, bx0, static_cast<int>(370 * sy), bw, bh)) { camp.initDefault(); camp.saveToPhysfs(); systemMenuOpen = false; overworldStatus = "Started fresh Global Reclamation Campaign."; return true; }
-            if (hitRect(mx, my, bx0, static_cast<int>(420 * sy), bw, bh)) { systemMenuOpen = false; bUsaPrebattle = false; startTitleMenu(); return false; }
+            if (hitRect(mx, my, bx0, static_cast<int>(420 * sy), bw, bh)) { systemMenuOpen = false; bUsaSimulatorMode = false; PHYSFS_delete("tests/usa_sim.flag"); bUsaPrebattle = false; startTitleMenu(); return false; }
             if (hitRect(mx, my, bx0, static_cast<int>(480 * sy), bw, bh)) { systemMenuOpen = false; return true; }
             return true;
         }
@@ -365,7 +366,7 @@ bool runUsaOverworldUi()
             }
             if (hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)))
             {
-                usaOpenOverworldDesigner(UsaOverworldDesignMode::GENERAL_DESIGN);
+                extern void usaOpenCommandUnitEditor(); usaOpenCommandUnitEditor();
                 overworldStatus = "Opened Dragon Command General 3D Designer (ESC or Store to return).";
                 return true;
             }

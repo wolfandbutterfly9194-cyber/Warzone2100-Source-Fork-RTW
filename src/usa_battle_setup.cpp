@@ -1,3 +1,4 @@
+#include <physfs.h>
 #include "display.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -159,7 +160,7 @@ namespace
 }
 void usaApplyNativeBattleSetup()
 {
-    if (bUsaSimulatorMode)
+    if (bUsaSimulatorMode || PHYSFS_exists("tests/usa_sim.flag"))
     {
         std::vector<STRUCTURE*> rmS; for (int p = 0; p < 2; ++p) for (STRUCTURE* s : apsStructLists.at(p)) if (s && !s->died) rmS.push_back(s); for (STRUCTURE* s : rmS) removeStruct(s, true);
         int lzX = mapWidth / 2, lzY = std::min(mapHeight - 10, (mapHeight * 2) / 3); if (!apsDroidLists.at(0).empty() && apsDroidLists.at(0).front()) { lzX = map_coord(apsDroidLists.at(0).front()->pos.x); lzY = map_coord(apsDroidLists.at(0).front()->pos.y); } std::vector<DROID*> rmD; for (int p = 0; p < MAX_PLAYERS; ++p) for (DROID* d : apsDroidLists.at(p)) if (d && !d->died) rmD.push_back(d); for (DROID* d : rmD) vanishDroid(d);

@@ -178,7 +178,7 @@ bool actionInRange(const DROID *psDroid, const BASE_OBJECT *psObj, int weapon_sl
 	const int dy = (SDWORD)psDroid->pos.y - (SDWORD)psObj->pos.y;
 
 	const int radSq = dx * dx + dy * dy;
-	const int longRange = proj_GetLongRange(*psStats, psDroid->player);
+	int longRange = proj_GetLongRange(*psStats, psDroid->player); if (psDroid->numWeaps > 1 && psStats->upgrade[psDroid->player].reloadTime == 0 && proj_Direct(psStats)) { for (unsigned w = 0; w < psDroid->numWeaps; ++w) { if (psDroid->asWeaps[w].nStat > 0) { const WEAPON_STATS* wSt = &asWeaponStats[psDroid->asWeaps[w].nStat]; if (proj_Direct(wSt)) { longRange = std::max<int>(longRange, proj_GetLongRange(*wSt, psDroid->player)); } } } }
 	const int shortRange = proj_GetShortRange(*psStats, psDroid->player);
 
 	int rangeSq = 0;
@@ -311,7 +311,7 @@ bool actionTargetTurret(BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, WEAPON *
 	WEAPON_STATS *psWeapStats = &asWeaponStats[psWeapon->nStat];
 	uint16_t tRotation, tPitch;
 	uint16_t targetRotation;
-	int32_t  rotationTolerance = 0;
+	int32_t  rotationTolerance = DEG(8);
 	int32_t  pitchLowerLimit, pitchUpperLimit;
 
 	if (!psTarget)
@@ -345,7 +345,7 @@ bool actionTargetTurret(BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, WEAPON *
 		STRUCTURE *psStructure = (STRUCTURE *)psAttacker;
 		int weapon_slot = psWeapon - psStructure->asWeaps;  // Should probably be passed weapon_slot instead of psWeapon.
 		calcStructureMuzzleBaseLocation(psStructure, &attackerTurretPos, weapon_slot);
-		pitchLowerLimit = DEG(psWeapStats->minElevation);
+		pitchLowerLimit = std::min<int32_t>(DEG(psWeapStats->minElevation), DEG(-18));
 		pitchUpperLimit = DEG(psWeapStats->maxElevation);
 	}
 	else if (psAttacker->type == OBJ_DROID)
@@ -358,7 +358,7 @@ bool actionTargetTurret(BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, WEAPON *
 		    || psDroid->droidType == DROID_COMMAND || psDroid->droidType == DROID_CYBORG
 		    || psDroid->droidType == DROID_CYBORG_SUPER)
 		{
-			pitchLowerLimit = DEG(psWeapStats->minElevation);
+			pitchLowerLimit = std::min<int32_t>(DEG(psWeapStats->minElevation), DEG(-18));
 			pitchUpperLimit = DEG(psWeapStats->maxElevation);
 		}
 		else if (psDroid->droidType == DROID_REPAIR)
@@ -742,7 +742,7 @@ void actionUpdateDroid(DROID *psDroid)
 		{
 			for (unsigned i = 0; i < psDroid->numWeaps; ++i)
 			{
-				if (nonNullWeapon[i])
+				if (psDroid->asWeaps[i].nStat != 0)
 				{
 					BASE_OBJECT *psTemp = nullptr;
 
@@ -844,7 +844,7 @@ void actionUpdateDroid(DROID *psDroid)
 		{
 			for (unsigned i = 0; i < psDroid->numWeaps; ++i)
 			{
-				if (nonNullWeapon[i])
+				if (psDroid->asWeaps[i].nStat != 0)
 				{
 					BASE_OBJECT *psTemp = nullptr;
 
@@ -943,7 +943,7 @@ void actionUpdateDroid(DROID *psDroid)
 				if (psDroid->psActionTarget[i] != nullptr && validTarget(psDroid, psDroid->psActionTarget[i], i))
 				{
 					// is target visible and weapon is not a Nullweapon?
-					if (targetVisibile[i] && nonNullWeapon[i]) //to fix a AA-weapon attack ground unit exploit
+					if (targetVisibile[i] && psDroid->asWeaps[i].nStat != 0) //to fix a AA-weapon attack ground unit exploit
 					{
 						BASE_OBJECT *psActionTarget = nullptr;
 						blockingWall = visGetBlockingWall(psDroid, psDroid->psActionTarget[i]);
@@ -1058,7 +1058,7 @@ void actionUpdateDroid(DROID *psDroid)
 			if (i > 0)
 			{
 				// If we're ordered to shoot something, and we can, shoot it
-				if ((order->type == DORDER_ATTACK || order->type == DORDER_ATTACKTARGET) &&
+				if (psDroid->psActionTarget[0] != nullptr &&
 				    psDroid->psActionTarget[i] != psDroid->psActionTarget[0] &&
 				    validTarget(psDroid, psDroid->psActionTarget[0], i) &&
 				    actionInRange(psDroid, psDroid->psActionTarget[0], i))
@@ -1086,7 +1086,7 @@ void actionUpdateDroid(DROID *psDroid)
 				psActionTarget = psDroid->psActionTarget[0];
 			}
 
-			if (nonNullWeapon[i]
+			if (psDroid->asWeaps[i].nStat != 0
 			    && actionVisibleTarget(psDroid, psActionTarget, i)
 			    && actionInRange(psDroid, psActionTarget, i))
 			{
@@ -1115,6 +1115,7 @@ void actionUpdateDroid(DROID *psDroid)
 					bHasTarget = actionInRange(psDroid, psActionTarget, i, false);
 				}
 
+				if (i == 0 && !wallBlocked) { for (unsigned s = 1; s < psDroid->numWeaps; ++s) { if (psDroid->asWeaps[s].nStat > 0) { BASE_OBJECT* sTarg = psDroid->psActionTarget[s]; if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) { BASE_OBJECT* bestT = nullptr; if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; } else { sTarg = psActionTarget; } } if (sTarg && validTarget(psDroid, sTarg, s) && actionInRange(psDroid, sTarg, s) && actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) { combFire(&psDroid->asWeaps[s], psDroid, sTarg, s); } } } }
 				if (validTarget(psDroid, psActionTarget, i) && !wallBlocked)
 				{
 					int dirDiff = 0;
@@ -1249,7 +1250,7 @@ void actionUpdateDroid(DROID *psDroid)
 
 				for (unsigned i = 0; i < psDroid->numWeaps; ++i)
 				{
-					if (nonNullWeapon[i]
+					if (psDroid->asWeaps[i].nStat != 0
 					    && validTarget(psDroid, psDroid->psActionTarget[0], i))
 					{
 						//I moved psWeapStats flag update there
@@ -1354,7 +1355,7 @@ void actionUpdateDroid(DROID *psDroid)
 			{
 				for (unsigned i = 0; i < psDroid->numWeaps; ++i)
 				{
-					if (nonNullWeapon[i]
+					if (psDroid->asWeaps[i].nStat != 0
 					    && validTarget(psDroid, psDroid->psActionTarget[0], i)
 					    && actionVisibleTarget(psDroid, psDroid->psActionTarget[0], i))
 					{
@@ -1476,6 +1477,7 @@ void actionUpdateDroid(DROID *psDroid)
 		}
 		break;
 
+	if (psDroid->numWeaps > 1 && !psDroid->isVtol()) { for (unsigned s = 1; s < psDroid->numWeaps; ++s) { if (psDroid->asWeaps[s].nStat > 0) { BASE_OBJECT* sTarg = psDroid->psActionTarget[s]; if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) { BASE_OBJECT* bestT = nullptr; if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; } else if (psDroid->psActionTarget[0] && !psDroid->psActionTarget[0]->died && validTarget(psDroid, psDroid->psActionTarget[0], s) && actionInRange(psDroid, psDroid->psActionTarget[0], s)) { sTarg = psDroid->psActionTarget[0]; } else { sTarg = nullptr; } } if (sTarg) { if (actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) { combFire(&psDroid->asWeaps[s], psDroid, sTarg, s); } } else if (psDroid->asWeaps[s].rot.direction != 0 || psDroid->asWeaps[s].rot.pitch != 0) { actionAlignTurret(psDroid, s); } } } }
 	case DACTION_SULK:
 		// unable to route to target ... don't do anything aggressive until time is up
 		// we need to do something defensive at this point ???
@@ -2121,7 +2123,7 @@ void actionUpdateDroid(DROID *psDroid)
 			{
 				for (unsigned i = 0; i < psDroid->numWeaps; ++i)
 				{
-					if (nonNullWeapon[i])
+					if (psDroid->asWeaps[i].nStat != 0)
 					{
 						BASE_OBJECT *psTemp = nullptr;
 
@@ -2570,6 +2572,7 @@ static void actionDroidBase(DROID *psDroid, DROID_ACTION_DATA *psAction)
 			moveDroidTo(psDroid, order->psObj->pos.x, order->psObj->pos.y);		// movetotarget.
 		}
 		break;
+	if (psDroid->numWeaps > 1 && !psDroid->isVtol()) { for (unsigned s = 1; s < psDroid->numWeaps; ++s) { if (psDroid->asWeaps[s].nStat > 0) { BASE_OBJECT* sTarg = psDroid->psActionTarget[s]; if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) { BASE_OBJECT* bestT = nullptr; if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; } else if (psDroid->psActionTarget[0] && !psDroid->psActionTarget[0]->died && validTarget(psDroid, psDroid->psActionTarget[0], s) && actionInRange(psDroid, psDroid->psActionTarget[0], s)) { sTarg = psDroid->psActionTarget[0]; } else { sTarg = nullptr; } } if (sTarg) { if (actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) { combFire(&psDroid->asWeaps[s], psDroid, sTarg, s); } } else if (psDroid->asWeaps[s].rot.direction != 0 || psDroid->asWeaps[s].rot.pitch != 0) { actionAlignTurret(psDroid, s); } } } }
 	case DACTION_SULK:
 		psDroid->action = DACTION_SULK;
 		// hmmm, hope this doesn't cause any problems!

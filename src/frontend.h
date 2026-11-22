@@ -27,7 +27,8 @@
 // determines which option screen to use. when in GS_TITLE_SCREEN mode.
 enum tMode
 {
-	TITLE,			// 0 intro mode
+	TITLE,
+	EDITORSUITE,			// 0 intro mode
 	SINGLE,			// 1 single player menu
 	MULTI,			// 2 multiplayer menu
 	TUTORIAL,		// 3  tutorial/fastplay
@@ -54,6 +55,8 @@ bool runMultiPlayerMenu();
 bool runTutorialMenu();
 void runContinue();
 void startTitleMenu();
+void startEditorSuiteMenu();
+bool runEditorSuiteMenu();
 void usaOpenOptionsMenu();
 void startTutorialMenu();
 void startSinglePlayerMenu();
@@ -194,6 +197,7 @@ enum
 	FRONTEND_PLAYINTRO,
 	FRONTEND_OPTIONS,
 	FRONTEND_UNITEDITOR,
+	FRONTEND_CMDEDITOR,
 	FRONTEND_QUIT,
 	FRONTEND_FASTPLAY,					//tutorial menu option
 	FRONTEND_CONTINUE,

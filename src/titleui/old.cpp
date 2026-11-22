@@ -58,6 +58,9 @@ void WzOldTitleUI::start()
 		ActivityManager::instance().navigateToMenu("Tutorial");
 		startTutorialMenu();
 		break;
+	case EDITORSUITE:
+		startEditorSuiteMenu();
+		break;
 	case TITLE:
 		ActivityManager::instance().navigateToMenu("Main");
 		startTitleMenu();
@@ -97,6 +100,9 @@ TITLECODE WzOldTitleUI::run()
 		runMultiPlayerMenu();
 		break;
 
+	case EDITORSUITE:
+		runEditorSuiteMenu();
+		break;
 	case TITLE:
 		runTitleMenu();
 		break;

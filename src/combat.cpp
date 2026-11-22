@@ -172,7 +172,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 		}
 	}
 
-	int baseHitChance = 0;
+	int optimumLongRange = longRange; if (psAttacker->type == OBJ_DROID && ((const DROID*)psAttacker)->numWeaps > 1 && psStats->upgrade[psAttacker->player].reloadTime == 0 && proj_Direct(psStats)) { const DROID* dAtk = (const DROID*)psAttacker; for (unsigned w = 0; w < dAtk->numWeaps; ++w) { if (dAtk->asWeaps[w].nStat > 0) { const WEAPON_STATS* wSt = &asWeaponStats[dAtk->asWeaps[w].nStat]; if (proj_Direct(wSt)) { longRange = std::max<int>(longRange, proj_GetLongRange(*wSt, psAttacker->player)); } } } } int baseHitChance = 0;
 	const int min_range = proj_GetMinRange(*psStats, psAttacker->player);
 	if (dist <= shortRange && dist >= min_range)
 	{
@@ -182,7 +182,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	else if (dist <= longRange && dist >= min_range)
 	{
 		// get weapon chance to hit in the long range
-		baseHitChance = weaponLongHit(*psStats, psAttacker->player);
+		baseHitChance = weaponLongHit(*psStats, psAttacker->player); if (dist > optimumLongRange && longRange > optimumLongRange) { float overRatio = float(dist - optimumLongRange) / float(longRange - optimumLongRange); float penMult = std::max<float>(0.30f, 0.55f - 0.25f * overRatio); baseHitChance = std::max<int>(5, int(baseHitChance * penMult)); }
 	}
 	else
 	{

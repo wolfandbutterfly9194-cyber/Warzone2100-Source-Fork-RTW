@@ -1,3 +1,4 @@
+#include "usa_unit_editor.h"
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -383,32 +384,32 @@ void _syncDebugProjectile(const char *function, PROJECTILE const *psProj, char c
 
 static int32_t randomVariation(int32_t val)
 {
-	// Up to ±5% random variation.
+	// Up to ??5% random variation.
 	return (int64_t)val * (95000 + static_cast<int64_t>(gameRand(10001))) / 100000;
 }
 
 int32_t projCalcIndirectVelocities(const int32_t dx, const int32_t dz, int32_t v, int32_t *vx, int32_t *vz, int min_angle)
 {
 	// Find values of vx and vz, which solve the equations:
-	// dz = -1/2 g t² + vz t
+	// dz = -1/2 g t?? + vz t
 	// dx = vx t
-	// v² = vx² + vz²
+	// v?? = vx?? + vz??
 	// Increases v, if needed for there to be a solution. Decreases v, if needed for vz > 0.
 	// Randomly changes v by up to 2.5%, so the shots don't all follow the same path.
 
-	const int32_t g = ACC_GRAVITY;                         // In units/s².
-	int32_t a = randomVariation(v * v) - dz * g;           // In units²/s².
-	uint64_t b = g * g * ((uint64_t)dx * dx + (uint64_t)dz * dz); // In units⁴/s⁴. Casting to uint64_t does sign extend the int32_t.
-	int64_t c = (uint64_t)a * a - b;                       // In units⁴/s⁴.
+	const int32_t g = ACC_GRAVITY;                         // In units/s??.
+	int32_t a = randomVariation(v * v) - dz * g;           // In units??/s??.
+	uint64_t b = g * g * ((uint64_t)dx * dx + (uint64_t)dz * dz); // In units???/s???. Casting to uint64_t does sign extend the int32_t.
+	int64_t c = (uint64_t)a * a - b;                       // In units???/s???.
 	if (c < 0)
 	{
 		// Must increase velocity, target too high. Find the smallest possible a (which corresponds to the smallest possible velocity).
 
-		a = i64Sqrt(b) + 1;                            // Still in units²/s². Adding +1, since i64Sqrt rounds down.
-		c = (uint64_t)a * a - b;                       // Still in units⁴/s⁴. Should be 0, plus possible rounding errors.
+		a = i64Sqrt(b) + 1;                            // Still in units??/s??. Adding +1, since i64Sqrt rounds down.
+		c = (uint64_t)a * a - b;                       // Still in units???/s???. Should be 0, plus possible rounding errors.
 	}
 
-	int32_t t = MAX(1, iSqrt(2 * (a - i64Sqrt(c))) * (GAME_TICKS_PER_SEC / g)); // In ticks. Note that a - √c ≥ 0, since c ≤ a². Try changing the - to +, and watch the mini-rockets.
+	int32_t t = MAX(1, iSqrt(2 * (a - i64Sqrt(c))) * (GAME_TICKS_PER_SEC / g)); // In ticks. Note that a - ???c ??? 0, since c ??? a??. Try changing the - to +, and watch the mini-rockets.
 	*vx = dx * GAME_TICKS_PER_SEC / t;                                      // In units/sec.
 	*vz = dz * GAME_TICKS_PER_SEC / t + g * t / (2 * GAME_TICKS_PER_SEC);   // In units/sec.
 
@@ -456,7 +457,7 @@ static PROJECTILE* proj_SendProjectileAngledInternal(WEAPON* psWeap, SIMPLE_OBJE
 	}
 	else if (psAttacker->type == OBJ_DROID && weapon_slot >= 0)
 	{
-		calcDroidMuzzleLocation((DROID *)psAttacker, &proj.src, weapon_slot);
+		calcDroidMuzzleLocation((DROID *)psAttacker, &proj.src, weapon_slot); { const DROID* dA = (const DROID*)psAttacker; extern std::string usaSimulatorClassName; const SuperHeavyBlueprint* bpM = usaFindSuperHeavyByName(std::string(dA->aName)); if (!bpM && !usaSimulatorClassName.empty()) bpM = usaFindSuperHeavyByName(usaSimulatorClassName); if (bpM && weapon_slot >= 0 && weapon_slot < std::min(4, bpM->numTurrets)) { double rad = (double(dA->rot.direction) / 65536.0) * 6.28318530718; double c = std::cos(rad), s = std::sin(rad); double lx = bpM->turrets[weapon_slot].snapX; double lz = bpM->bodyOffsetZ + bpM->turrets[weapon_slot].snapZ; double barrelLen = 18.0; const iIMDBaseShape* wImd = psStats->pIMD; if (wImd && wImd->displayModel() && !wImd->displayModel()->connectors.empty()) { barrelLen = wImd->displayModel()->connectors[0].z * bpM->turrets[weapon_slot].scale; } double trad = (double(uint16_t(dA->rot.direction + dA->asWeaps[weapon_slot].rot.direction)) / 65536.0) * 6.28318530718; proj.src.x = dA->pos.x + int(lx * c - lz * s + std::sin(trad) * barrelLen); proj.src.y = dA->pos.y + int(-lx * s - lz * c - std::cos(trad) * barrelLen); proj.src.z = dA->pos.z + int(bpM->bodyOffsetY + bpM->turrets[weapon_slot].snapY + 6.0f); } }
 		/*update attack runs for VTOL droid's each time a shot is fired*/
 		updateVtolAttackRun((DROID *)psAttacker, weapon_slot);
 	}
@@ -690,12 +691,12 @@ static INTERVAL collisionXY(int32_t x1, int32_t y1, int32_t x2, int32_t y2, int3
 {
 	// Solve (1 - t)v1 + t v2 = r.
 	int32_t dx = x2 - x1, dy = y2 - y1;
-	int64_t a = (int64_t)dx * dx + (int64_t)dy * dy;                       // a = (v2 - v1)²
+	int64_t a = (int64_t)dx * dx + (int64_t)dy * dy;                       // a = (v2 - v1)??
 	int64_t b = (int64_t)x1 * dx + (int64_t)y1 * dy;                       // b = v1(v2 - v1)
-	int64_t c = (int64_t)x1 * x1 + (int64_t)y1 * y1 - (int64_t)radius * radius; // c = v1² - r²
+	int64_t c = (int64_t)x1 * x1 + (int64_t)y1 * y1 - (int64_t)radius * radius; // c = v1?? - r??
 	// Equation to solve is now a t^2 + 2 b t + c = 0.
-	int64_t d = b * b - a * c;                                             // d = b² - a c
-	// Solution is (-b ± √d)/a.
+	int64_t d = b * b - a * c;                                             // d = b?? - a c
+	// Solution is (-b ?? ???d)/a.
 	INTERVAL empty = { -1, -1};
 	INTERVAL full = {0, 1024};
 	INTERVAL ret;

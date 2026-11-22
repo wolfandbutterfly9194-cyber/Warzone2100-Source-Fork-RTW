@@ -211,6 +211,47 @@ static void closeMissingVideosNotification()
 
 void usaOpenOptionsMenu() { changeTitleUI(std::make_shared<WzOptionsTitleUI>(wzTitleUICurrent)); }
 
+void startEditorSuiteMenu()
+{
+addBackdrop();
+addTopForm(false);
+addBottomForm();
+addTextButton(FRONTEND_NEWGAME, FRONTEND_POS3X, FRONTEND_POS3Y, _("Unit Designer 2.0"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_CMDEDITOR, FRONTEND_POS4X, FRONTEND_POS4Y, _("Command Unit Editor"), WBUT_TXTCENTRE);
+addSideText(FRONTEND_SIDETEXT, FRONTEND_SIDEX, FRONTEND_SIDEY, _("EDITOR SUITE"));
+addMultiBut(psWScreen, FRONTEND_BOTFORM, FRONTEND_QUIT, 10, 10, 30, 29, P_("menu", "Return"), IMAGE_RETURN, IMAGE_RETURN_HI, IMAGE_RETURN_HI);
+}
+
+bool runEditorSuiteMenu()
+{
+	// keep bUsaSimulatorMode active when launching from Editor Suite
+if (usaIsUnitEditorOpen())
+{
+if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); }
+else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); }
+usaUpdateAndDrawUnitEditor();
+return true;
+}
+WidgetTriggers const &triggers = widgRunScreen(psWScreen);
+unsigned id = triggers.empty() ? 0 : triggers.front().widget->id;
+switch (id)
+{
+case FRONTEND_NEWGAME:
+usaOpenUnitEditor();
+break;
+case FRONTEND_CMDEDITOR:
+usaOpenCommandUnitEditor();
+break;
+case FRONTEND_QUIT:
+changeTitleMode(TITLE);
+break;
+default:
+break;
+}
+if (!usaIsUnitEditorOpen()) { widgDisplayScreen(psWScreen); }
+return true;
+}
+
 void startTitleMenu()
 {
 intRemoveReticule();
@@ -220,8 +261,8 @@ addTopForm(false);
 addBottomForm();
 
 addTextButton(FRONTEND_SINGLEPLAYER, FRONTEND_POS3X, FRONTEND_POS3Y, _("Global Reclamation Campaign"), WBUT_TXTCENTRE);
-addTextButton(FRONTEND_OPTIONS, FRONTEND_POS5X, FRONTEND_POS5Y, _("Options"), WBUT_TXTCENTRE);
-addTextButton(FRONTEND_UNITEDITOR, FRONTEND_POS6X, FRONTEND_POS6Y, _("Unit Class Editor"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_OPTIONS, FRONTEND_POS4X, FRONTEND_POS4Y, _("Options"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_UNITEDITOR, FRONTEND_POS5X, FRONTEND_POS5Y, _("Editor Suite"), WBUT_TXTCENTRE);
 addSideText(FRONTEND_SIDETEXT, FRONTEND_SIDEX, FRONTEND_SIDEY, _("GLOBAL RECLAMATION")); (void)&runHyperlink; (void)&runUpgrdHyperlink; (void)&notifyAboutMissingVideos;
 }
 void runContinue()
@@ -239,7 +280,7 @@ bool runTitleMenu()
 		bUsaPrebattle = true;
 	}
 
-    if (bUsaSimulatorMode) { bUsaSimulatorMode = false; } if (usaIsUnitEditorOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); } usaUpdateAndDrawUnitEditor(); return true; }
+    extern bool bUsaReturnToEditorAfterSim; if (bUsaReturnToEditorAfterSim) { bUsaReturnToEditorAfterSim = false; usaOpenUnitEditor(); changeTitleMode(EDITORSUITE); return true; } if (usaIsUnitEditorOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); } usaUpdateAndDrawUnitEditor(); return true; }
 	if (bUsaPrebattle)
 	{
 		runUsaPrebattleTick();
@@ -268,7 +309,7 @@ bool runTitleMenu()
 		changeTitleUI(std::make_shared<WzOptionsTitleUI>(wzTitleUICurrent));
 		break;
     case FRONTEND_UNITEDITOR:
-            usaOpenUnitEditor();
+		changeTitleMode(EDITORSUITE);
             break;
 	case FRONTEND_TUTORIAL:
 		changeTitleMode(TUTORIAL);

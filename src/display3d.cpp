@@ -70,6 +70,7 @@ extern bool bUsaSessionActive;
 #include "intdisplay.h"
 #include "radar.h"
 #include "display3d.h"
+#include "usa_unit_editor.h"
 #include "lighting.h"
 #include "console.h"
 #include "projectile.h"
@@ -3970,7 +3971,17 @@ void calcScreenCoords(DROID *psDroid, const glm::mat4 &perspectiveViewMatrix)
 	/* Store away the screen coordinates so we can select the droids without doing a transform */
 	psDroid->sDisplay.screenX = center.x;
 	psDroid->sDisplay.screenY = center.y;
-	psDroid->sDisplay.screenR = static_cast<UDWORD>(radius);
+	{
+float boxMult = 1.0f;
+const SuperHeavyBlueprint* psBoxBp = usaFindSuperHeavyByName(std::string(psDroid->aName));
+if (psBoxBp) {
+boxMult = std::max<float>(psBoxBp->bodyScaleX, psBoxBp->bodyScaleZ);
+for (int h = 0; h < std::min(4, psBoxBp->numExtraHulls); ++h) {
+boxMult = std::max<float>(boxMult, 1.0f + (std::fabs(psBoxBp->extraHulls[h].offX) + std::fabs(psBoxBp->extraHulls[h].offZ)) / 24.0f);
+}
+}
+psDroid->sDisplay.screenR = static_cast<UDWORD>(radius * boxMult);
+}
 }
 
 void screenCoordToWorld(Vector2i screenCoord, Vector2i &worldCoord, SDWORD &tileX, SDWORD &tileY)

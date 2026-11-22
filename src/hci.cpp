@@ -58,6 +58,7 @@ extern bool bUsaSessionActive;
 #include "edit3d.h"
 #include "game.h"
 #include "hci.h"
+#include "usa_unit_editor.h"
 #include "ingameop.h"
 #include "intdisplay.h"
 #include "intelmap.h"
@@ -1389,7 +1390,19 @@ static void reticuleCallback(int retbut)
 /* Run the widgets for the in game interface */
 INT_RETVAL intRunWidgets()
 {
-	bool			quitting = false;
+bool quitting = false;
+	extern bool bUsaEndSimRequest; if (bUsaEndSimRequest) { bUsaEndSimRequest = false; return INT_QUIT; }
+
+if (usaIsUnitEditorOpen())
+{
+if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); }
+else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); }
+if (!usaIsUnitEditorOpen() && selectedPlayer < MAX_PLAYERS)
+{
+usaRegisterSuperHeavyTemplatesForPlayer(selectedPlayer);
+}
+return INT_NONE;
+}
 
 	if (bLoadSaveUp && runLoadSave(true) && strlen(sRequestResult) > 0)
 	{
@@ -1975,6 +1988,12 @@ static void intStopStructPosition()
 /* Display the widgets for the in game interface */
 void intDisplayWidgets()
 {
+
+if (usaIsUnitEditorOpen())
+{
+usaUpdateAndDrawUnitEditor();
+return;
+}
 	/*draw the background for the design screen and the Intelligence screen*/
 	if (intMode == INT_DESIGN || intMode == INT_INTELMAP)
 	{

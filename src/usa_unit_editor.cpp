@@ -48,11 +48,11 @@ namespace
     void pushUndoState() { undoStack.push_back(activeDesign); if (undoStack.size() > 40) undoStack.erase(undoStack.begin()); redoStack.clear(); }
     void doUndo() { if (undoStack.empty()) { statusBanner = "NOTHING TO UNDO"; return; } redoStack.push_back(activeDesign); activeDesign = undoStack.back(); undoStack.pop_back(); statusBanner = "UNDID LAST ACTION"; }
     void doRedo() { if (redoStack.empty()) { statusBanner = "NOTHING TO REDO"; return; } undoStack.push_back(activeDesign); activeDesign = redoStack.back(); redoStack.pop_back(); statusBanner = "REDID ACTION"; }
-    int activeTurretSlot = 0, pickerMode = 0, lastDragX = 0, lastDragY = 0, deleteConfirmIdx = -1, selectedWeaponCategory = 0; std::string pendingPlacementWeaponId = "", pendingPlacementLabel = "";
+    int activeTurretSlot = 0, pickerMode = 0, lastDragX = 0, lastDragY = 0, deleteConfirmIdx = -1, selectedWeaponCategory = 0; std::string pendingPlacementWeaponId = "", pendingPlacementLabel = "", pendingHullId = "", pendingPropId = ""; int pendingPlacementKind = 0; bool bodyBuilderMode = false; float pendingHullYaw = 0.0f;
     float previewYaw = 35.0f, previewPitch = -22.0f, previewZoom = 1.0f;
     struct ButtonBox { int id, x, y, w, h; }; std::vector<ButtonBox> clickBoxes;
-    const char* kBodies[] = { "Body12SUP", "Body14SUP", "Body11ABT", "Body9REC", "Body10MBT", "Body6SUPP", "Body7ABT", "Body5REC", "Body4ABT", "Body1REC" };
-    const char* kBodyNames[] = { "Dragon Super", "Wyvern Super", "Python Heavy", "Tiger Super", "Vengeance Super", "Panther Med", "Retribution", "Cobra Med", "Bug Heavy", "Viper Light" };
+    const char* kBodies[] = { "Body12SUP",  "Body11ABT", "Body9REC", "Body10MBT", "Body6SUPP", "Body7ABT", "Body5REC", "Body4ABT", "Body1REC" };
+    const char* kBodyNames[] = {  "Wyvern Super", "Python Heavy", "Tiger Super", "Vengeance Super", "Panther Med", "Retribution", "Cobra Med", "Bug Heavy", "Viper Light" };
     const char* kProps[] = { "tracked01", "HalfTrack", "wheeled01", "hover01", "V-Tol" };
     const char* kPropNames[] = { "Heavy Tracks", "Half-Tracks", "Heavy Wheels", "Hover Skirt", "Heavy VTOL" };
     const char* kWeapons[] = { "Cannon375mmMk1", "Cannon2A-TMk1", "Rocket-HvyA-T", "Missile-A-T", "RailGun3Mk1", "Laser2PULSEMk1", "Howitzer105Mk1", "Rocket-Pod", "MG3Mk1" };
@@ -71,11 +71,77 @@ namespace
         { 6, COMP_WEAPON, "QuadMg1AAGun", "Hurricane AA" }, { 6, COMP_WEAPON, "QuadRotAAGun", "Whirlwind AA" }, { 6, COMP_WEAPON, "AAGun2Mk1", "Flak Cannon" }, { 6, COMP_WEAPON, "Missile-HvySAM", "Vindicator SAM" }, { 6, COMP_WEAPON, "EMP-Cannon", "EMP Cannon" },
         { 7, COMP_SENSOR, "SensorTurret1Mk1", "Sensor Turret" }, { 7, COMP_SENSOR, "Sensor-WideSpec", "Wide Spectrum Sensor" }, { 7, COMP_SENSOR, "RadarDetector", "Radar Detector" }, { 7, COMP_REPAIRUNIT, "LightRepair1", "Repair Turret" }, { 7, COMP_REPAIRUNIT, "HeavyRepair", "Heavy Repair" }, { 7, COMP_CONSTRUCT, "Spade1Mk1", "Construct Crane" }, { 7, COMP_ECM, "ECM1TurretMk1", "ECM Jammer" }, { 7, COMP_BRAIN, "CommandBrain01", "Command Turret" }
     };
+    bool isHeavyTierCompatible(const std::string& bid) {
+        return bid != "Body9REC" && bid != "Body1REC" && bid != "Body4ABT";
+    }
+    void applyHullVariantLayout(SuperHeavyBlueprint& u, int variant) {
+        int maxV = isHeavyTierCompatible(u.bodyId) ? 3 : 1;
+        u.hullVariant = std::max(0, std::min(maxV, variant));
+        u.numExtraHulls = 0; u.numExtraProps = 0;
+        float topY = 10.0f, halfW = 11.0f, halfL = 16.0f;
+        int bIdx = u.bodyId.empty() ? -1 : getCompFromID(COMP_BODY, WzString::fromUtf8(u.bodyId));
+        if (bIdx >= 0 && asBodyStats[bIdx].pIMD && asBodyStats[bIdx].pIMD->displayModel()) {
+            const auto* m = asBodyStats[bIdx].pIMD->displayModel();
+            topY = std::max<float>(6.0f, float(m->max.y));
+            halfW = std::max<float>(8.0f, float(m->max.x - m->min.x) * 0.5f);
+            halfL = std::max<float>(12.0f, float(m->max.z - m->min.z) * 0.5f);
+        }
+        float wRatio = std::max<float>(0.85f, halfW / 11.0f);
+        float lRatio = std::max<float>(0.85f, halfL / 16.0f);
+        bool isWyvern = (u.bodyId == "Body13SUP");
+        u.bodyOffsetY = 0.0f; u.bodyOffsetZ = 0.0f; u.propOffsetY = 0.0f; u.propOffsetZ = 0.0f;
+        if (u.hullVariant == 0) { // Tier 1: Standard (1 Turret)
+            u.bodyScaleX = 1.0f; u.bodyScaleY = 1.0f; u.bodyScaleZ = 1.0f;
+            u.propScaleX = 1.0f; u.propScaleY = 1.0f; u.propScaleZ = 1.0f;
+            u.numTurrets = std::min(u.numTurrets, 1);
+            u.turrets[0].snapX = 0.0f; u.turrets[0].snapY = topY; u.turrets[0].snapZ = 0.0f;
+        } else if (u.hullVariant == 1) { // Tier 2: Double-Wide (2 Turrets)
+            u.bodyScaleX = 1.65f; u.bodyScaleY = 1.04f; u.bodyScaleZ = 1.02f;
+            u.propScaleX = 1.02f; u.propScaleY = 1.02f; u.propScaleZ = 1.02f;
+            u.numTurrets = std::min(u.numTurrets, 2);
+            u.turrets[0].snapX = -11.5f * wRatio; u.turrets[0].snapY = topY * 1.04f; u.turrets[0].snapZ = 0.0f;
+            u.turrets[1].snapX = 11.5f * wRatio;  u.turrets[1].snapY = topY * 1.04f; u.turrets[1].snapZ = 0.0f;
+        } else if (u.hullVariant == 2) { // Tier 3: Compact-Nose Delta Assault Wedge (3 Turrets)
+            u.bodyScaleX = 2.35f; u.bodyScaleY = 1.05f; u.bodyScaleZ = 1.12f;
+            u.bodyOffsetZ = 3.5f * lRatio;
+            u.propScaleX = 1.05f; u.propScaleY = 1.03f; u.propScaleZ = 1.15f;
+            u.propOffsetZ = 2.0f * lRatio;
+            if (!u.bodyId.empty()) {
+                u.numExtraHulls = 1;
+                u.extraHulls[0] = { u.bodyId, 0.92f, 1.02f, 0.72f, 0.0f, 0.0f, -8.5f * lRatio, 0.0f };
+            }
+            u.numTurrets = std::min(u.numTurrets, 3);
+            u.turrets[0].snapX = 0.0f;            u.turrets[0].snapY = topY * 1.02f; u.turrets[0].snapZ = -10.0f * lRatio;
+            u.turrets[1].snapX = -17.0f * wRatio; u.turrets[1].snapY = topY * 1.05f; u.turrets[1].snapZ = 7.5f * lRatio;
+            u.turrets[2].snapX = 17.0f * wRatio;  u.turrets[2].snapY = topY * 1.05f; u.turrets[2].snapZ = 7.5f * lRatio;
+        } else { // Tier 4: Lengthened Lower Siege Platform + Wider Wyvern Upper Superstructure (4 Turrets)
+            u.bodyScaleX = isWyvern ? 2.65f : 2.40f;
+            u.bodyScaleY = 1.05f;
+            u.bodyScaleZ = 1.52f;
+            u.propScaleX = 1.08f; u.propScaleY = 1.04f; u.propScaleZ = 1.52f;
+            if (!u.bodyId.empty()) {
+                u.numExtraHulls = 1;
+                float topDeckW = isWyvern ? 2.35f : 1.98f;
+                u.extraHulls[0] = { u.bodyId, topDeckW, 1.22f, 0.74f, 0.0f, topY * 0.44f, 10.5f * lRatio, 0.0f };
+            }
+            u.numTurrets = std::min(u.numTurrets, 4);
+            float fX = (isWyvern ? 19.5f : 17.5f) * wRatio;
+            float rX = (isWyvern ? 16.5f : 14.0f) * wRatio;
+            u.turrets[0].snapX = -fX; u.turrets[0].snapY = topY * 1.05f; u.turrets[0].snapZ = -15.5f * lRatio;
+            u.turrets[1].snapX = fX;  u.turrets[1].snapY = topY * 1.05f; u.turrets[1].snapZ = -15.5f * lRatio;
+            u.turrets[2].snapX = -rX; u.turrets[2].snapY = topY * 1.66f; u.turrets[2].snapZ = 10.5f * lRatio;
+            u.turrets[3].snapX = rX;  u.turrets[3].snapY = topY * 1.66f; u.turrets[3].snapZ = 10.5f * lRatio;
+        }
+        for (int t = 0; t < u.numTurrets; ++t) { u.turrets[t].scale = 1.0f; u.turrets[t].pitch = 0.0f; u.turrets[t].roll = 0.0f; }
+        activeTurretSlot = 0;
+    }
     void resetBlankDesign() {
         activeDesign = SuperHeavyBlueprint(); activeDesign.name = "New Unit Class"; activeDesign.bodyId = ""; activeDesign.propId = "";
-        activeDesign.bodyScaleX = 1.35f; activeDesign.bodyScaleY = 1.35f; activeDesign.bodyScaleZ = 1.35f; activeDesign.bodyOffsetY = 5.0f;
-        activeDesign.matchChassisScale = true; activeDesign.propScaleX = 1.35f; activeDesign.propScaleY = 1.28f; activeDesign.propScaleZ = 1.35f;
-        activeDesign.numTurrets = 0; for (int t = 0; t < 4; ++t) activeDesign.turrets[t] = { "Cannon375mmMk1", 1.15f, 0.0f, 11.0f, 0.0f, 0.0f, 0.0f, t, 0 }; activeTurretSlot = 0;
+        activeDesign.scaleUnlocked = false;
+        activeDesign.bodyScaleX = 1.0f; activeDesign.bodyScaleY = 1.0f; activeDesign.bodyScaleZ = 1.0f; activeDesign.bodyOffsetY = 0.0f;
+        activeDesign.matchChassisScale = true; activeDesign.propScaleX = 1.0f; activeDesign.propScaleY = 1.0f; activeDesign.propScaleZ = 1.0f;
+        activeDesign.numTurrets = 0; for (int t = 0; t < 4; ++t) activeDesign.turrets[t] = { "Cannon375mmMk1", 1.0f, 0.0f, 10.0f, 0.0f, 0.0f, 0.0f, t, 0 }; activeTurretSlot = 0;
+        activeDesign.numExtraHulls = 0; activeDesign.numExtraProps = 0; bodyBuilderMode = false; pendingPlacementWeaponId.clear(); pendingHullId.clear(); pendingPropId.clear(); pendingPlacementKind = 0;
     }
 }
 const std::vector<SuperHeavyBlueprint>& usaGetSuperHeavyBlueprints() { if (!blueprintsLoadedOnce) usaLoadSuperHeavyBlueprints(); return blueprints; }
@@ -93,8 +159,12 @@ void usaSaveSuperHeavyBlueprints() {
         out << "    {\"name\":\"" << u.name << "\",\"bodyId\":\"" << u.bodyId << "\",\"propId\":\"" << u.propId << "\","
             << "\"bodyScale\":[" << u.bodyScaleX << "," << u.bodyScaleY << "," << u.bodyScaleZ << "],\"bodyOff\":[" << u.bodyOffsetY << "," << u.bodyOffsetZ << "],"
             << "\"propScale\":[" << u.propScaleX << "," << u.propScaleY << "," << u.propScaleZ << "],\"propOff\":[" << u.propOffsetY << "," << u.propOffsetZ << "],"
-            << "\"numTurrets\":" << u.numTurrets << ",\"turrets\":[";
+            << "\"hullVariant\":" << u.hullVariant << ",\"scaleUnlocked\":" << (u.scaleUnlocked ? 1 : 0) << ",\"numTurrets\":" << u.numTurrets << ",\"turrets\":[";
         for (int t = 0; t < 4; ++t) out << "{\"w\":\"" << u.turrets[t].weaponId << "\",\"s\":" << u.turrets[t].scale << ",\"x\":" << u.turrets[t].snapX << ",\"y\":" << u.turrets[t].snapY << ",\"z\":" << u.turrets[t].snapZ << ",\"p\":" << u.turrets[t].presetIndex << ",\"pt\":" << u.turrets[t].pitch << ",\"rl\":" << u.turrets[t].roll << ",\"ni\":" << u.turrets[t].nodeIndex << "}" << (t < 3 ? "," : "");
+        out << "],\"numExtraHulls\":" << u.numExtraHulls << ",\"extraHulls\":[";
+        for (int h = 0; h < 4; ++h) out << "{\"id\":\"" << u.extraHulls[h].bodyId << "\",\"s\":[" << u.extraHulls[h].scaleX << "," << u.extraHulls[h].scaleY << "," << u.extraHulls[h].scaleZ << "],\"o\":[" << u.extraHulls[h].offX << "," << u.extraHulls[h].offY << "," << u.extraHulls[h].offZ << "],\"y\":" << u.extraHulls[h].yaw << "}" << (h < 3 ? "," : "");
+        out << "],\"numExtraProps\":" << u.numExtraProps << ",\"extraProps\":[";
+        for (int p = 0; p < 4; ++p) out << "{\"id\":\"" << u.extraProps[p].propId << "\",\"s\":[" << u.extraProps[p].scaleX << "," << u.extraProps[p].scaleY << "," << u.extraProps[p].scaleZ << "],\"o\":[" << u.extraProps[p].offX << "," << u.extraProps[p].offY << "," << u.extraProps[p].offZ << "]}" << (p < 3 ? "," : "");
         out << "]}" << (i + 1 < blueprints.size() ? "," : "") << "\n";
     }
     out << "  ]\n}\n";
@@ -110,24 +180,32 @@ void usaLoadSuperHeavyBlueprints() {
         size_t bo = raw.find("\"bodyOff\":", pos); if (bo != std::string::npos) std::sscanf(raw.c_str() + bo + 10, "[%f,%f]", &u.bodyOffsetY, &u.bodyOffsetZ);
         size_t ps = raw.find("\"propScale\":", pos); if (ps != std::string::npos) std::sscanf(raw.c_str() + ps + 12, "[%f,%f,%f]", &u.propScaleX, &u.propScaleY, &u.propScaleZ);
         size_t po = raw.find("\"propOff\":", pos); if (po != std::string::npos) std::sscanf(raw.c_str() + po + 10, "[%f,%f]", &u.propOffsetY, &u.propOffsetZ);
+        size_t hv = raw.find("\"hullVariant\":", pos); if (hv != std::string::npos) std::sscanf(raw.c_str() + hv + 14, "%d", &u.hullVariant); int suFlag = 0; size_t su = raw.find("\"scaleUnlocked\":", pos); if (su != std::string::npos) std::sscanf(raw.c_str() + su + 16, "%d", &suFlag); u.scaleUnlocked = (suFlag != 0);
         size_t nt = raw.find("\"numTurrets\":", pos); if (nt != std::string::npos) std::sscanf(raw.c_str() + nt + 13, "%d", &u.numTurrets);
         size_t tp = raw.find("\"turrets\":", pos);
-        for (int t = 0; t < 4 && tp != std::string::npos; ++t) { size_t ob = raw.find('{', tp); if (ob == std::string::npos) break; u.turrets[t].weaponId = readStr("\"w\":", ob); size_t sp = raw.find("\"s\":", ob); if (sp != std::string::npos) std::sscanf(raw.c_str() + sp + 4, "%f,\"x\":%f,\"y\":%f,\"z\":%f,\"p\":%d,\"pt\":%f,\"rl\":%f,\"ni\":%d", &u.turrets[t].scale, &u.turrets[t].snapX, &u.turrets[t].snapY, &u.turrets[t].snapZ, &u.turrets[t].presetIndex, &u.turrets[t].pitch, &u.turrets[t].roll, &u.turrets[t].nodeIndex); tp = ob + 1; }
+        for (int t = 0; t < 4 && tp != std::string::npos; ++t) { size_t obx = raw.find('{', tp); if (obx == std::string::npos) break; u.turrets[t].weaponId = readStr("\"w\":", obx); size_t sp = raw.find("\"s\":", obx); if (sp != std::string::npos) std::sscanf(raw.c_str() + sp + 4, "%f,\"x\":%f,\"y\":%f,\"z\":%f,\"p\":%d,\"pt\":%f,\"rl\":%f,\"ni\":%d", &u.turrets[t].scale, &u.turrets[t].snapX, &u.turrets[t].snapY, &u.turrets[t].snapZ, &u.turrets[t].presetIndex, &u.turrets[t].pitch, &u.turrets[t].roll, &u.turrets[t].nodeIndex); tp = obx + 1; }
+        size_t nh = raw.find("\"numExtraHulls\":", pos); if (nh != std::string::npos) std::sscanf(raw.c_str() + nh + 16, "%d", &u.numExtraHulls);
+        size_t ehp = raw.find("\"extraHulls\":", pos);
+        for (int h = 0; h < 4 && ehp != std::string::npos; ++h) { size_t obx = raw.find('{', ehp); if (obx == std::string::npos) break; u.extraHulls[h].bodyId = readStr("\"id\":", obx); size_t sp = raw.find("\"s\":", obx); if (sp != std::string::npos) std::sscanf(raw.c_str() + sp + 4, "[%f,%f,%f],\"o\":[%f,%f,%f],\"y\":%f", &u.extraHulls[h].scaleX, &u.extraHulls[h].scaleY, &u.extraHulls[h].scaleZ, &u.extraHulls[h].offX, &u.extraHulls[h].offY, &u.extraHulls[h].offZ, &u.extraHulls[h].yaw); ehp = obx + 1; }
+        size_t np = raw.find("\"numExtraProps\":", pos); if (np != std::string::npos) std::sscanf(raw.c_str() + np + 16, "%d", &u.numExtraProps);
+        size_t epp = raw.find("\"extraProps\":", pos);
+        for (int p = 0; p < 4 && epp != std::string::npos; ++p) { size_t obx = raw.find('{', epp); if (obx == std::string::npos) break; u.extraProps[p].propId = readStr("\"id\":", obx); size_t sp = raw.find("\"s\":", obx); if (sp != std::string::npos) std::sscanf(raw.c_str() + sp + 4, "[%f,%f,%f],\"o\":[%f,%f,%f]", &u.extraProps[p].scaleX, &u.extraProps[p].scaleY, &u.extraProps[p].scaleZ, &u.extraProps[p].offX, &u.extraProps[p].offY, &u.extraProps[p].offZ); epp = obx + 1; }
         if (!u.name.empty() && !u.bodyId.empty() && !u.propId.empty()) loaded.push_back(u); pos += 8;
     }
     blueprints = std::move(loaded);
 }
+bool usaLoadCommandAvatarBlueprint(SuperHeavyBlueprint& outAv);
 void usaRegisterSuperHeavyTemplatesForPlayer(int player) {
     if (!blueprintsLoadedOnce) usaLoadSuperHeavyBlueprints();
     auto regOne = [&](const SuperHeavyBlueprint& u) {
-        if (u.bodyId.empty() || u.propId.empty()) return;
+        if (u.bodyId.empty() || u.propId.empty() || u.bodyId == "Body14SUP" || u.name == "Command Avatar") return;
         int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(u.bodyId)), pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(u.propId)); if (bIdx < 0 || pIdx < 0) return;
         auto tmpl = std::make_unique<DROID_TEMPLATE>(); tmpl->name = WzString::fromUtf8(u.name); tmpl->id = WzString::fromUtf8(u.name);
         for (int k = 0; k < DROID_MAXCOMP; ++k) tmpl->asParts[k] = 0; tmpl->asParts[COMP_BODY] = bIdx; tmpl->asParts[COMP_PROPULSION] = pIdx;
         int wc = 0; for (int t = 0; t < std::min(4, u.numTurrets); ++t) { int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(u.turrets[t].weaponId)); if (wi >= 0) { *(tmpl->asWeaps + wc) = wi; wc++; } }
         tmpl->numWeaps = wc; tmpl->droidType = DROID_WEAPON; addTemplate(player, std::move(tmpl));
     };
-    if (!activeDesign.bodyId.empty() && !activeDesign.propId.empty()) regOne(activeDesign);
+     if (!activeDesign.bodyId.empty() && !activeDesign.propId.empty()) regOne(activeDesign);
     for (const auto& u : blueprints) regOne(u);
 }
 namespace
@@ -148,7 +226,7 @@ namespace
     const HullNodeSpec kHullNodes[] = { { "ROOF CENTER", 0.0f, 1.0f, -0.05f }, { "FORWARD DECK", 0.0f, 0.95f, 0.48f }, { "REAR DECK", 0.0f, 1.0f, -0.54f }, { "PORT MID", -0.44f, 1.0f, -0.05f }, { "STBD MID", 0.44f, 1.0f, -0.05f }, { "PORT FWD", -0.42f, 0.95f, 0.42f }, { "STBD FWD", 0.42f, 0.95f, 0.42f }, { "PORT AFT", -0.44f, 1.0f, -0.52f }, { "STBD AFT", 0.44f, 1.0f, -0.52f } };
     struct HullSnapResult { float x = 0.f, y = 10.f, z = 0.f, pitch = 0.f, roll = 0.f; };
     struct HullSurfaceHit { bool hit = false; float x = 0.f, y = 10.f, z = 0.f, pitch = 0.f, roll = 0.f; };
-    HullSurfaceHit lastHoverHit;
+    HullSurfaceHit lastHoverHit; glm::vec3 lastGhostSnap(0.f, 0.f, 0.f);
     HullSurfaceHit raycastBodyAtXZ(const SuperHeavyBlueprint& u, float tx, float tz)
     {
         HullSurfaceHit res;
@@ -166,7 +244,7 @@ namespace
             float len = glm::length(n);
             if (len < 1e-4f) continue;
             n /= len;
-            if (n.y < 0.45f) continue;
+            if (pendingPlacementKind != 1 && n.y < 0.45f) continue; if (pendingPlacementKind == 1 && n.y < -0.35f) continue;
             float denom = (v1.z - v2.z) * (v0.x - v2.x) + (v2.x - v1.x) * (v0.z - v2.z);
             if (std::fabs(denom) < 1e-4f) continue;
             float a = ((v1.z - v2.z) * (tx - v2.x) + (v2.x - v1.x) * (tz - v2.z)) / denom;
@@ -186,6 +264,45 @@ namespace
         }
         return res;
     }
+        void testMeshTrianglesAtScreen(const iIMDShape* imd, const glm::vec3& off, const glm::vec3& scl, const glm::mat4& uiProj, const glm::mat4& rootMat, float halfScrW, float halfScrH, int mx, int my, float& bestDepth, HullSurfaceHit& res)
+    {
+        if (!imd || imd->points.empty() || imd->polys.empty()) return;
+        for (const auto& poly : imd->polys) {
+            uint32_t i0 = poly.pindex[0], i1 = poly.pindex[1], i2 = poly.pindex[2];
+            if (i0 >= imd->points.size() || i1 >= imd->points.size() || i2 >= imd->points.size()) continue;
+            glm::vec3 v0(imd->points[i0].x * scl.x + off.x, imd->points[i0].y * scl.y + off.y, imd->points[i0].z * scl.z + off.z);
+            glm::vec3 v1(imd->points[i1].x * scl.x + off.x, imd->points[i1].y * scl.y + off.y, imd->points[i1].z * scl.z + off.z);
+            glm::vec3 v2(imd->points[i2].x * scl.x + off.x, imd->points[i2].y * scl.y + off.y, imd->points[i2].z * scl.z + off.z);
+            glm::vec3 n = glm::cross(v1 - v0, v2 - v0);
+            float len = glm::length(n); if (len < 1e-4f) continue; n /= len;
+            if (n.y < 0.25f) continue;
+            auto projPt = [&](const glm::vec3& p) -> glm::vec3 {
+                glm::vec4 clip = uiProj * rootMat * glm::vec4(p.x, p.y, p.z, 1.0f);
+                float invW = (std::fabs(clip.w) > 1e-4f) ? (1.0f / std::fabs(clip.w)) : 0.0f;
+                return glm::vec3((clip.x * invW + 1.0f) * halfScrW, (1.0f - clip.y * invW) * halfScrH, std::fabs(clip.w));
+            };
+            glm::vec3 s0 = projPt(v0), s1 = projPt(v1), s2 = projPt(v2);
+            float denom = (s1.y - s2.y) * (s0.x - s2.x) + (s2.x - s1.x) * (s0.y - s2.y);
+            if (std::fabs(denom) < 1e-3f) continue;
+            float fmx = static_cast<float>(mx), fmy = static_cast<float>(my);
+            float a = ((s1.y - s2.y) * (fmx - s2.x) + (s2.x - s1.x) * (fmy - s2.y)) / denom;
+            float b = ((s2.y - s0.y) * (fmx - s2.x) + (s0.x - s2.x) * (fmy - s2.y)) / denom;
+            float c = 1.0f - a - b;
+            if (a >= -0.02f && b >= -0.02f && c >= -0.02f) {
+                float depth = a * s0.z + b * s1.z + c * s2.z;
+                if (depth < bestDepth) {
+                    bestDepth = depth;
+                    glm::vec3 hp = a * v0 + b * v1 + c * v2;
+                    res.hit = true;
+                    res.x = hp.x - n.x * 0.20f;
+                    res.y = (hp.y - off.y) - n.y * 0.20f;
+                    res.z = (hp.z - off.z) - n.z * 0.20f;
+                    res.pitch = std::max(-0.55f, std::min(0.55f, -std::atan2(n.z, n.y)));
+                    res.roll = std::max(-0.55f, std::min(0.55f, -std::atan2(n.x, n.y)));
+                }
+            }
+        }
+    }
     HullSurfaceHit raycastBodyAtScreen(const SuperHeavyBlueprint& u, const glm::mat4& rootMat, int cx, int baseCy, int mx, int my)
     {
         HullSurfaceHit res;
@@ -197,7 +314,7 @@ namespace
         pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
         float halfScrW = static_cast<float>(pie_GetVideoBufferWidth()) * 0.5f;
         float halfScrH = static_cast<float>(pie_GetVideoBufferHeight()) * 0.5f;
-        float bestDepth = 1e9f;
+        float bestDepth = 1e9f; testMeshTrianglesAtScreen(imd, glm::vec3(0.f, u.bodyOffsetY, u.bodyOffsetZ), glm::vec3(u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ), uiProj, rootMat, halfScrW, halfScrH, mx, my, bestDepth, res); for (int h = 0; h < std::min(4, u.numExtraHulls); ++h) { const auto& eh = u.extraHulls[h]; int eIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(eh.bodyId)); if (eIdx >= 0 && asBodyStats[eIdx].pIMD) { HullSurfaceHit sub; testMeshTrianglesAtScreen(asBodyStats[eIdx].pIMD->displayModel(), glm::vec3(eh.offX, u.bodyOffsetY + eh.offY, u.bodyOffsetZ + eh.offZ), glm::vec3(eh.scaleX, eh.scaleY, eh.scaleZ), uiProj, rootMat, halfScrW, halfScrH, mx, my, bestDepth, sub); if (sub.hit) { res = sub; res.y += eh.offY; res.z += eh.offZ; } } } return res; if (false) {
         for (const auto& poly : imd->polys) {
             uint32_t i0 = poly.pindex[0], i1 = poly.pindex[1], i2 = poly.pindex[2];
             if (i0 >= imd->points.size() || i1 >= imd->points.size() || i2 >= imd->points.size()) continue;
@@ -208,7 +325,7 @@ namespace
             float len = glm::length(n);
             if (len < 1e-4f) continue;
             n /= len;
-            if (n.y < 0.45f) continue;
+            if (pendingPlacementKind != 1 && n.y < 0.45f) continue; if (pendingPlacementKind == 1 && n.y < -0.35f) continue;
             auto projPt = [&](const glm::vec3& p) -> glm::vec3 {
                 glm::vec4 clip = uiProj * rootMat * glm::vec4(p.x, p.y + u.bodyOffsetY, p.z + u.bodyOffsetZ, 1.0f);
                 float invW = (std::fabs(clip.w) > 1e-4f) ? (1.0f / std::fabs(clip.w)) : 0.0f;
@@ -235,7 +352,7 @@ namespace
                 }
             }
         }
-        return res;
+        } return res;
     }
     void resyncAttachedTurretsToHull(SuperHeavyBlueprint& u)
     {
@@ -247,8 +364,27 @@ namespace
             }
         }
     }
+    auto getSmartPropSideMask = [](const SuperHeavyBlueprint& bp, float px, float pz, int propIdx) -> int {
+        if (propIdx >= 0 && asPropulsionStats[propIdx].propulsionType == PROPULSION_TYPE_HOVER) return 3;
+        bool hasLeftNeighbor = false, hasRightNeighbor = false;
+        auto checkNeighbor = [&](float ox, float oz) {
+            if (std::fabs(oz - pz) < 26.0f * bp.bodyScaleZ) {
+                if (ox < px - 6.0f && px - ox < 52.0f * bp.bodyScaleX) hasLeftNeighbor = true;
+                if (ox > px + 6.0f && ox - px < 52.0f * bp.bodyScaleX) hasRightNeighbor = true;
+            }
+        };
+        if (std::hypot(px, pz) > 2.0f) checkNeighbor(0.0f, 0.0f);
+        for (int h = 0; h < std::min(4, bp.numExtraHulls); ++h) {
+            if (std::hypot(bp.extraHulls[h].offX - px, bp.extraHulls[h].offZ - pz) > 2.0f)
+                checkNeighbor(bp.extraHulls[h].offX, bp.extraHulls[h].offZ);
+        }
+        int mask = 3;
+        if (hasLeftNeighbor) mask &= ~2;
+        if (hasRightNeighbor) mask &= ~1;
+        return (mask == 0) ? 3 : mask;
+    };
     void draw3DPreview(const SuperHeavyBlueprint& u, int cx, int cy, int boxW, int boxH) {
-        if (pickerMode == 0 && pendingPlacementWeaponId.empty() && mouseDown(MOUSE_RMB)) {
+        if (pickerMode == 0 && pendingPlacementWeaponId.empty() && pendingHullId.empty() && pendingPropId.empty() && mouseDown(MOUSE_RMB)) {
             int mx = mouseX(), my = mouseY();
             if (!isDraggingView && mx >= cx - boxW / 2 && mx <= cx + boxW / 2 && my >= cy - boxH / 2 && my <= cy + boxH / 2) { isDraggingView = true; lastDragX = mx; lastDragY = my; }
             if (isDraggingView) { autoSpin = false; previewYaw = std::fmod(previewYaw + (mx - lastDragX) * 0.65f + 360.0f, 360.0f); previewPitch = std::max(-75.0f, std::min(-8.0f, previewPitch + (my - lastDragY) * 0.55f)); lastDragX = mx; lastDragY = my; }
@@ -267,45 +403,309 @@ namespace
         float sc = (DROID_BUT_SCALE * previewZoom * 1.65f) / 100.0f;
         glm::mat4 rootMat = glm::translate(glm::vec3(0.f, 0.f, 680.f)) * glm::rotate(previewPitch * 3.14159265f / 180.f, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(previewYaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3(sc));
         auto drawPart3D = [&](const iIMDBaseShape* baseSh, const glm::mat4& mat) { if (!baseSh) return; for (const iIMDShape* imd = baseSh->displayModel(); imd != nullptr; imd = imd->next.get()) pie_Draw3DButton(imd, imd->getTeamColourForModel(getPlayerColour(0)), mat, glm::mat4(1.f)); };
-        if (pIdx >= 0) { glm::mat4 pMat = rootMat * glm::translate(glm::vec3(0.f, u.propOffsetY, u.propOffsetZ)) * glm::scale(glm::vec3(u.propScaleX, u.propScaleY, u.propScaleZ)); if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) { drawPart3D(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + LEFT_PROP], pMat); drawPart3D(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + RIGHT_PROP], pMat); } else { drawPart3D(asPropulsionStats[pIdx].pIMD, pMat); } }
-        if (bIdx >= 0) drawPart3D(asBodyStats[bIdx].pIMD, rootMat * glm::translate(glm::vec3(0.f, u.bodyOffsetY, u.bodyOffsetZ)) * glm::scale(glm::vec3(u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ)));
+        if (pIdx >= 0) {
+            glm::mat4 pMat = rootMat * glm::translate(glm::vec3(0.f, u.propOffsetY, u.propOffsetZ)) * glm::scale(glm::vec3(u.propScaleX, u.propScaleY, u.propScaleZ));
+            if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) {
+                int pMask = getSmartPropSideMask(u, 0.0f, 0.0f, pIdx);
+                if (pMask & 1) drawPart3D(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + LEFT_PROP], pMat);
+                if (pMask & 2) drawPart3D(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + RIGHT_PROP], pMat);
+            } else { drawPart3D(asPropulsionStats[pIdx].pIMD, pMat); }
+        }
+        if (bIdx >= 0) {
+            drawPart3D(asBodyStats[bIdx].pIMD, rootMat * glm::translate(glm::vec3(0.f, u.bodyOffsetY, u.bodyOffsetZ)) * glm::scale(glm::vec3(u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ)));
+            for (int h = 0; h < std::min(4, u.numExtraHulls); ++h) {
+                float jx = u.extraHulls[h].offX * 0.5f, jy = u.bodyOffsetY + u.extraHulls[h].offY * 0.5f, jz = u.bodyOffsetZ + u.extraHulls[h].offZ * 0.5f;
+                float bw = std::max<float>(0.65f, std::fabs(u.extraHulls[h].offX) / 22.0f);
+                float bl = std::max<float>(0.65f, std::fabs(u.extraHulls[h].offZ) / 26.0f);
+                glm::mat4 jointMat = rootMat * glm::translate(glm::vec3(jx, jy - 0.35f, jz)) * glm::scale(glm::vec3(bw * u.bodyScaleX, 0.62f * u.bodyScaleY, bl * u.bodyScaleZ));
+                drawPart3D(asBodyStats[bIdx].pIMD, jointMat);
+            }
+        }
+        for (int h = 0; h < std::min(4, u.numExtraHulls); ++h) {
+            int hbIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(u.extraHulls[h].bodyId));
+            if (hbIdx >= 0) {
+                glm::mat4 hMat = rootMat * glm::translate(glm::vec3(u.extraHulls[h].offX, u.bodyOffsetY + u.extraHulls[h].offY, u.bodyOffsetZ + u.extraHulls[h].offZ)) * glm::rotate(u.extraHulls[h].yaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3(u.extraHulls[h].scaleX, u.extraHulls[h].scaleY, u.extraHulls[h].scaleZ));
+                drawPart3D(asBodyStats[hbIdx].pIMD, hMat);
+            }
+        }
+        for (int ep = 0; ep < std::min(4, u.numExtraProps); ++ep) {
+            int epIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(u.extraProps[ep].propId));
+            if (epIdx >= 0) {
+                glm::mat4 epMat = rootMat * glm::translate(glm::vec3(u.extraProps[ep].offX, u.propOffsetY + u.extraProps[ep].offY + 0.16f * (ep + 1), u.propOffsetZ + u.extraProps[ep].offZ)) * glm::scale(glm::vec3(u.extraProps[ep].scaleX, u.extraProps[ep].scaleY, u.extraProps[ep].scaleZ));
+                if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) { drawPart3D(asBodyStats[bIdx].ppIMDList[epIdx * NUM_PROP_SIDES + LEFT_PROP], epMat); drawPart3D(asBodyStats[bIdx].ppIMDList[epIdx * NUM_PROP_SIDES + RIGHT_PROP], epMat); }
+                else { drawPart3D(asPropulsionStats[epIdx].pIMD, epMat); }
+            }
+        }
         for (int t = 0; t < std::min(4, u.numTurrets); ++t) { WzString wid = WzString::fromUtf8(u.turrets[t].weaponId); glm::mat4 tMat = rootMat * glm::translate(glm::vec3(u.turrets[t].snapX, u.bodyOffsetY + u.turrets[t].snapY, u.bodyOffsetZ + u.turrets[t].snapZ)) * glm::rotate(u.turrets[t].pitch, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(u.turrets[t].roll, glm::vec3(0.f, 0.f, 1.f)) * glm::scale(glm::vec3(u.turrets[t].scale)); int wIdx = getCompFromID(COMP_WEAPON, wid); if (wIdx >= 0) { drawPart3D(asWeaponStats[wIdx].pMountGraphic, tMat); drawPart3D(asWeaponStats[wIdx].pIMD, tMat); } else if ((wIdx = getCompFromID(COMP_SENSOR, wid)) >= 0) { drawPart3D(asSensorStats[wIdx].pMountGraphic, tMat); drawPart3D(asSensorStats[wIdx].pIMD, tMat); } else if ((wIdx = getCompFromID(COMP_REPAIRUNIT, wid)) >= 0) { drawPart3D(asRepairStats[wIdx].pMountGraphic, tMat); drawPart3D(asRepairStats[wIdx].pIMD, tMat); } else if ((wIdx = getCompFromID(COMP_CONSTRUCT, wid)) >= 0) { drawPart3D(asConstructStats[wIdx].pMountGraphic, tMat); drawPart3D(asConstructStats[wIdx].pIMD, tMat); } else if ((wIdx = getCompFromID(COMP_ECM, wid)) >= 0) { drawPart3D(asECMStats[wIdx].pMountGraphic, tMat); drawPart3D(asECMStats[wIdx].pIMD, tMat); } else if ((wIdx = getCompFromID(COMP_BRAIN, wid)) >= 0 && asBrainStats[wIdx].psWeaponStat) { drawPart3D(asBrainStats[wIdx].psWeaponStat->pMountGraphic, tMat); drawPart3D(asBrainStats[wIdx].psWeaponStat->pIMD, tMat); } }
         pie_BeginInterface(); pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
         lastHoverHit = HullSurfaceHit();
+                if (pickerMode == 0 && (!pendingHullId.empty() || !pendingPropId.empty())) {
+            int curMx = mouseX(), curMy = mouseY();
+            if (curMx >= cx - boxW / 2 && curMx <= cx + boxW / 2 && curMy >= cy - boxH / 2 && curMy <= cy + boxH / 2) {
+                lastHoverHit = raycastBodyAtScreen(u, rootMat, cx, baseCy, curMx, curMy);
+                if (lastHoverHit.hit) clickBoxes.push_back({ !pendingHullId.empty() ? 551 : 552, cx - boxW / 2, cy - boxH / 2, boxW, boxH });
+            }
+            pie_Begin3DScene();
+            if (!pendingHullId.empty()) {
+                int hi = getCompFromID(COMP_BODY, WzString::fromUtf8(pendingHullId));
+                if (hi >= 0) {
+                    if (lastHoverHit.hit) {
+                        pie_SetGeometricOffset(cx, baseCy);
+                        glm::mat4 gMat = rootMat * glm::translate(glm::vec3(lastHoverHit.x, u.bodyOffsetY + lastHoverHit.y, u.bodyOffsetZ + lastHoverHit.z)) * glm::scale(glm::vec3(u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ));
+                        drawPart3D(asBodyStats[hi].pIMD, gMat);
+                    } else {
+                        pie_SetGeometricOffset(curMx, curMy);
+                        glm::mat4 cMat = glm::translate(glm::vec3(0.f, 0.f, 680.f)) * glm::rotate(-0.45f, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(previewYaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3((DROID_BUT_SCALE * 1.45f) / 100.0f));
+                        drawPart3D(asBodyStats[hi].pIMD, cMat);
+                    }
+                }
+            } else if (!pendingPropId.empty()) {
+                int pi = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(pendingPropId));
+                if (pi >= 0) {
+                    if (lastHoverHit.hit) {
+                        pie_SetGeometricOffset(cx, baseCy);
+                        glm::mat4 gMat = rootMat * glm::translate(glm::vec3(lastHoverHit.x, u.propOffsetY, u.propOffsetZ + lastHoverHit.z)) * glm::scale(glm::vec3(u.propScaleX, u.propScaleY, u.propScaleZ));
+                        if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) { drawPart3D(asBodyStats[bIdx].ppIMDList[pi * NUM_PROP_SIDES + LEFT_PROP], gMat); drawPart3D(asBodyStats[bIdx].ppIMDList[pi * NUM_PROP_SIDES + RIGHT_PROP], gMat); } else drawPart3D(asPropulsionStats[pi].pIMD, gMat);
+                    } else {
+                        pie_SetGeometricOffset(curMx, curMy);
+                        glm::mat4 cMat = glm::translate(glm::vec3(0.f, 0.f, 680.f)) * glm::rotate(-0.45f, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(previewYaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3((DROID_BUT_SCALE * 1.45f) / 100.0f));
+                        drawPart3D(asPropulsionStats[pi].pIMD, cMat);
+                    }
+                }
+            }
+            pie_BeginInterface(); pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
+        }
         if (pickerMode == 0 && !pendingPlacementWeaponId.empty()) {
             int curMx = mouseX(), curMy = mouseY();
             if (curMx >= cx - boxW / 2 && curMx <= cx + boxW / 2 && curMy >= cy - boxH / 2 && curMy <= cy + boxH / 2) {
                 lastHoverHit = raycastBodyAtScreen(u, rootMat, cx, baseCy, curMx, curMy);
+                if (!lastHoverHit.hit && (pendingPlacementKind == 1 || pendingPlacementKind == 2)) {
+                    float yawRad = previewYaw * 3.14159265f / 180.0f;
+                    float dx = static_cast<float>(curMx - cx) / (2.4f * previewZoom);
+                    float dz = static_cast<float>(baseCy - curMy) / (2.4f * previewZoom);
+                    float rx = dx * std::cos(yawRad) - dz * std::sin(yawRad);
+                    float rz = dx * std::sin(yawRad) + dz * std::cos(yawRad);
+                    float limX = 18.0f * u.bodyScaleX, limZ = 22.0f * u.bodyScaleZ;
+                    if (std::fabs(rx) <= limX * 1.6f && std::fabs(rz) <= limZ * 1.6f) {
+                        lastHoverHit.hit = true;
+                        lastHoverHit.x = std::max(-limX, std::min(limX, rx));
+                        lastHoverHit.y = 0.0f;
+                        lastHoverHit.z = std::max(-limZ, std::min(limZ, rz));
+                    }
+                }
                 if (lastHoverHit.hit) clickBoxes.push_back({ 550, cx - boxW / 2, cy - boxH / 2, boxW, boxH });
             }
             WzString pwid = WzString::fromUtf8(pendingPlacementWeaponId);
             auto drawHeldTurret = [&](const glm::mat4& gMat, int gCx, int gCy) {
                 pie_Begin3DScene(); pie_SetGeometricOffset(gCx, gCy);
-                int wi = getCompFromID(COMP_WEAPON, pwid);
-                if (wi >= 0) { drawPart3D(asWeaponStats[wi].pMountGraphic, gMat); drawPart3D(asWeaponStats[wi].pIMD, gMat); }
-                else if ((wi = getCompFromID(COMP_SENSOR, pwid)) >= 0) { drawPart3D(asSensorStats[wi].pMountGraphic, gMat); drawPart3D(asSensorStats[wi].pIMD, gMat); }
-                else if ((wi = getCompFromID(COMP_REPAIRUNIT, pwid)) >= 0) { drawPart3D(asRepairStats[wi].pMountGraphic, gMat); drawPart3D(asRepairStats[wi].pIMD, gMat); }
-                else if ((wi = getCompFromID(COMP_CONSTRUCT, pwid)) >= 0) { drawPart3D(asConstructStats[wi].pMountGraphic, gMat); drawPart3D(asConstructStats[wi].pIMD, gMat); }
-                else if ((wi = getCompFromID(COMP_ECM, pwid)) >= 0) { drawPart3D(asECMStats[wi].pMountGraphic, gMat); drawPart3D(asECMStats[wi].pIMD, gMat); }
-                else if ((wi = getCompFromID(COMP_BRAIN, pwid)) >= 0 && asBrainStats[wi].psWeaponStat) { drawPart3D(asBrainStats[wi].psWeaponStat->pMountGraphic, gMat); drawPart3D(asBrainStats[wi].psWeaponStat->pIMD, gMat); }
+                if (pendingPlacementKind == 1) {
+                    int hb = getCompFromID(COMP_BODY, pwid);
+                    if (hb >= 0) drawPart3D(asBodyStats[hb].pIMD, glm::rotate(gMat, pendingHullYaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)));
+                } else if (pendingPlacementKind == 2) {
+                    int ep = getCompFromID(COMP_PROPULSION, pwid);
+                    if (ep >= 0) {
+                        if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) { drawPart3D(asBodyStats[bIdx].ppIMDList[ep * NUM_PROP_SIDES + LEFT_PROP], gMat); drawPart3D(asBodyStats[bIdx].ppIMDList[ep * NUM_PROP_SIDES + RIGHT_PROP], gMat); }
+                        else drawPart3D(asPropulsionStats[ep].pIMD, gMat);
+                    }
+                } else {
+                    int wi = getCompFromID(COMP_WEAPON, pwid);
+                    if (wi >= 0) { drawPart3D(asWeaponStats[wi].pMountGraphic, gMat); drawPart3D(asWeaponStats[wi].pIMD, gMat); }
+                    else if ((wi = getCompFromID(COMP_SENSOR, pwid)) >= 0) { drawPart3D(asSensorStats[wi].pMountGraphic, gMat); drawPart3D(asSensorStats[wi].pIMD, gMat); }
+                    else if ((wi = getCompFromID(COMP_REPAIRUNIT, pwid)) >= 0) { drawPart3D(asRepairStats[wi].pMountGraphic, gMat); drawPart3D(asRepairStats[wi].pIMD, gMat); }
+                    else if ((wi = getCompFromID(COMP_CONSTRUCT, pwid)) >= 0) { drawPart3D(asConstructStats[wi].pMountGraphic, gMat); drawPart3D(asConstructStats[wi].pIMD, gMat); }
+                    else if ((wi = getCompFromID(COMP_ECM, pwid)) >= 0) { drawPart3D(asECMStats[wi].pMountGraphic, gMat); drawPart3D(asECMStats[wi].pIMD, gMat); }
+                    else if ((wi = getCompFromID(COMP_BRAIN, pwid)) >= 0 && asBrainStats[wi].psWeaponStat) { drawPart3D(asBrainStats[wi].psWeaponStat->pMountGraphic, gMat); drawPart3D(asBrainStats[wi].psWeaponStat->pIMD, gMat); }
+                }
                 pie_BeginInterface(); pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
             };
             if (lastHoverHit.hit) {
-                glm::mat4 flushGhost = rootMat * glm::translate(glm::vec3(lastHoverHit.x, u.bodyOffsetY + lastHoverHit.y, u.bodyOffsetZ + lastHoverHit.z)) * glm::rotate(lastHoverHit.pitch, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(lastHoverHit.roll, glm::vec3(0.f, 0.f, 1.f)) * glm::scale(glm::vec3(u.turrets[activeTurretSlot].scale));
-                drawHeldTurret(flushGhost, cx, baseCy);
+                float gx = lastHoverHit.x, gy = lastHoverHit.y, gz = lastHoverHit.z;
+                auto computeSubHullOffset = [&](float rawX, float rawY, float rawZ) -> glm::vec3 {
+                    struct HullBox { float cx, cy, cz, hw, hl, th; };
+                    std::vector<HullBox> existing;
+                    float pHalfW = 12.0f * u.bodyScaleX, pHalfL = 18.0f * u.bodyScaleZ, pTopY = 12.0f * u.bodyScaleY;
+                    if (bIdx >= 0 && asBodyStats[bIdx].pIMD && asBodyStats[bIdx].pIMD->displayModel()) {
+                        const auto* m = asBodyStats[bIdx].pIMD->displayModel();
+                        pHalfW = std::max<float>(8.0f, float(m->max.x - m->min.x) * 0.5f) * u.bodyScaleX;
+                        pHalfL = std::max<float>(10.0f, float(m->max.z - m->min.z) * 0.5f) * u.bodyScaleZ;
+                        pTopY = std::max<float>(6.0f, float(m->max.y - m->min.y)) * u.bodyScaleY;
+                    }
+                    if (pIdx >= 0) {
+                        auto expandProp = [&](const iIMDBaseShape* sh) {
+                            if (!sh || !sh->displayModel()) return;
+                            const auto* pm = sh->displayModel();
+                            pHalfW = std::max<float>(pHalfW, std::max<float>(std::fabs(float(pm->max.x)), std::fabs(float(pm->min.x))) * u.propScaleX);
+                        };
+                        if (bIdx >= 0 && !asBodyStats[bIdx].ppIMDList.empty()) {
+                            expandProp(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + LEFT_PROP]);
+                            expandProp(asBodyStats[bIdx].ppIMDList[pIdx * NUM_PROP_SIDES + RIGHT_PROP]);
+                        } else { expandProp(asPropulsionStats[pIdx].pIMD); }
+                    }
+                    existing.push_back({ 0.0f, 0.0f, 0.0f, pHalfW, pHalfL, pTopY });
+                    for (int h = 0; h < std::min(4, u.numExtraHulls); ++h) {
+                        const auto& eh = u.extraHulls[h];
+                        float ehw = 12.0f * eh.scaleX, ehl = 18.0f * eh.scaleZ, eth = 12.0f * eh.scaleY;
+                        int eb = getCompFromID(COMP_BODY, WzString::fromUtf8(eh.bodyId));
+                        if (eb >= 0 && asBodyStats[eb].pIMD && asBodyStats[eb].pIMD->displayModel()) {
+                            const auto* em = asBodyStats[eb].pIMD->displayModel();
+                            float w0 = std::max<float>(8.0f, float(em->max.x - em->min.x) * 0.5f) * eh.scaleX;
+                            float l0 = std::max<float>(10.0f, float(em->max.z - em->min.z) * 0.5f) * eh.scaleZ;
+                            float erad = eh.yaw * 3.14159265f / 180.0f;
+                            ehw = std::fabs(w0 * std::cos(erad)) + std::fabs(l0 * std::sin(erad));
+                            ehl = std::fabs(w0 * std::sin(erad)) + std::fabs(l0 * std::cos(erad));
+                            eth = std::max<float>(6.0f, float(em->max.y - em->min.y)) * eh.scaleY;
+                        }
+                        existing.push_back({ eh.offX, eh.offY, eh.offZ, ehw, ehl, eth });
+                    }
+                    float sHalfW = pHalfW, sHalfL = pHalfL;
+                    int hb = getCompFromID(COMP_BODY, WzString::fromUtf8(pendingPlacementWeaponId));
+                    if (hb >= 0 && asBodyStats[hb].pIMD && asBodyStats[hb].pIMD->displayModel()) {
+                        const auto* sm = asBodyStats[hb].pIMD->displayModel();
+                        float w0 = std::max<float>(8.0f, float(sm->max.x - sm->min.x) * 0.5f) * u.bodyScaleX;
+                        float l0 = std::max<float>(10.0f, float(sm->max.z - sm->min.z) * 0.5f) * u.bodyScaleZ;
+                        float rad = pendingHullYaw * 3.14159265f / 180.0f;
+                        sHalfW = std::fabs(w0 * std::cos(rad)) + std::fabs(l0 * std::sin(rad));
+                        sHalfL = std::fabs(w0 * std::sin(rad)) + std::fabs(l0 * std::cos(rad));
+                    }
+                    int anchorIdx = 0; float bestDist = 1e9f;
+                    for (int idx = 0; idx < static_cast<int>(existing.size()); ++idx) {
+                        float d = std::hypot(rawX - existing[idx].cx, rawZ - existing[idx].cz);
+                        if (d < bestDist) { bestDist = d; anchorIdx = idx; }
+                    }
+                    const auto& anc = existing[anchorIdx];
+                    float lx = rawX - anc.cx, lz = rawZ - anc.cz;
+                    float dl = std::hypot(lx, lz);
+                    if (rawY > anc.cy + 6.0f && dl < anc.hw * 0.55f) return glm::vec3(anc.cx + lx * 0.4f, anc.cy + anc.th * 1.01f, anc.cz + lz * 0.4f);
+                    float sepX = (anc.hw + sHalfW) * 1.03f, sepZ = (anc.hl + sHalfL) * 1.03f;
+                    glm::vec3 cand(anc.cx, anc.cy + 0.08f * (u.numExtraHulls + 1), anc.cz);
+                    bool sideSnap = std::fabs(lx / std::max<float>(1.0f, anc.hw)) >= std::fabs(lz / std::max<float>(1.0f, anc.hl));
+                    if (sideSnap) {
+                        cand.x = anc.cx + (lx >= 0.0f ? 1.0f : -1.0f) * sepX;
+                        cand.z = anc.cz + std::max<float>(-anc.hl * 0.45f, std::min<float>(anc.hl * 0.45f, lz));
+                    } else {
+                        float bridgeX = anc.cx + std::max<float>(-anc.hw * 0.45f, std::min<float>(anc.hw * 0.45f, lx));
+                        for (const auto& nb : existing) {
+                            if (&nb != &anc && std::fabs(nb.cz - anc.cz) < 10.0f && std::fabs(nb.cx - anc.cx) > 8.0f) {
+                                float midX = (anc.cx + nb.cx) * 0.5f;
+                                if (std::fabs(rawX - midX) < (anc.hw + nb.hw) * 0.45f) { bridgeX = midX; break; }
+                            }
+                        }
+                        cand.x = bridgeX;
+                        cand.z = anc.cz + (lz >= 0.0f ? 1.0f : -1.0f) * sepZ;
+                    }
+                    for (int pass = 0; pass < 4; ++pass) {
+                        for (const auto& box : existing) {
+                            float reqX = (box.hw + sHalfW) * 0.69f, reqZ = (box.hl + sHalfL) * 0.73f;
+                            if (std::fabs(cand.y - box.cy) < 6.0f && std::fabs(cand.x - box.cx) < reqX && std::fabs(cand.z - box.cz) < reqZ) {
+                                if (sideSnap) cand.x = box.cx + (cand.x >= box.cx ? 1.0f : -1.0f) * reqX;
+                                else cand.z = box.cz + (cand.z >= box.cz ? 1.0f : -1.0f) * reqZ;
+                            }
+                        }
+                    }
+                    return cand;
+                };
+                if (pendingPlacementKind == 1) {
+                    glm::vec3 adj = computeSubHullOffset(gx, gy, gz);
+                    gx = adj.x; gy = adj.y; gz = adj.z;
+                } else if (pendingPlacementKind == 2) {
+                    gy = u.propOffsetY - u.bodyOffsetY;
+                    float bestD = std::hypot(gx, gz); float snapX = 0.0f, snapZ = 0.0f;
+                    for (int h = 0; h < std::min(4, u.numExtraHulls); ++h) {
+                        float d = std::hypot(gx - u.extraHulls[h].offX, gz - u.extraHulls[h].offZ);
+                        if (d < bestD) { bestD = d; snapX = u.extraHulls[h].offX; snapZ = u.extraHulls[h].offZ; }
+                    }
+                    if (bestD < 26.0f * std::max<float>(u.bodyScaleX, u.bodyScaleZ)) { gx = snapX; gz = snapZ; }
+                }
+                glm::mat4 flushGhost = (pendingPlacementKind == 0)
+                    ? (rootMat * glm::translate(glm::vec3(gx, u.bodyOffsetY + gy, u.bodyOffsetZ + gz)) * glm::rotate(lastHoverHit.pitch, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(lastHoverHit.roll, glm::vec3(0.f, 0.f, 1.f)) * glm::scale(glm::vec3(u.turrets[activeTurretSlot].scale)))
+                    : (rootMat * glm::translate(glm::vec3(gx, u.bodyOffsetY + gy, u.bodyOffsetZ + gz)) * glm::scale(glm::vec3(u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ)));
+                lastGhostSnap = glm::vec3(gx, gy, gz); drawHeldTurret(flushGhost, cx, baseCy);
+                pie_SetGeometricOffset(cx, baseCy);
+                glm::mat4 uiProj = pie_UIPerspectiveGet();
+                pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
+                glm::vec4 clip = uiProj * rootMat * glm::vec4(gx, -(u.bodyOffsetY + gy), u.bodyOffsetZ + gz, 1.0f);
+                float invW = (std::fabs(clip.w) > 1e-4f) ? (1.0f / clip.w) : 0.0f;
+                int hxScr = static_cast<int>((clip.x * invW + 1.0f) * (pie_GetVideoBufferWidth() * 0.5f));
+                int hyScr = static_cast<int>((1.0f - clip.y * invW) * (pie_GetVideoBufferHeight() * 0.5f));
+                PIELIGHT retCol = pal_RGBA(95, 255, 195, 255);
+                iV_Box(hxScr - 14, hyScr - 14, hxScr + 14, hyScr + 14, retCol);
+                iV_Line(hxScr - 20, hyScr, hxScr + 20, hyScr, retCol);
+                iV_Line(hxScr, hyScr - 20, hxScr, hyScr + 20, retCol);
+                iV_SetTextColour(retCol);
+                iV_DrawText(pendingPlacementKind == 1 ? "[LEFT-CLICK TO FUSE HULL]" : (pendingPlacementKind == 2 ? "[LEFT-CLICK TO MOUNT DRIVE]" : "[LEFT-CLICK TO MOUNT]"), hxScr + 18, hyScr + 4, font_regular);
             } else {
                 glm::mat4 cursorGhost = glm::translate(glm::vec3(0.f, 0.f, 680.f)) * glm::rotate(-0.45f, glm::vec3(1.f, 0.f, 0.f)) * glm::rotate(previewYaw * 3.14159265f / 180.f, glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3((DROID_BUT_SCALE * 1.65f) / 100.0f));
                 drawHeldTurret(cursorGhost, curMx, curMy);
             }
-        }
         iV_SetTextColour(pal_RGBA(175, 220, 255, 240)); iV_DrawText("HOLD RIGHT-CLICK & DRAG TO ORBIT | PICK WEAPON & CLICK HULL SURFACE TO PLACE (RMB TO CANCEL)", cx - boxW / 2 + 12, cy - boxH / 2 + 18, font_regular);
     }
 }
-void usaOpenUnitEditor() { usaEnsureOverworldDesignAssets(); usaLoadSuperHeavyBlueprints(); undoStack.clear(); redoStack.clear(); resetBlankDesign(); pickerMode = 0; renamingClass = false; editorOpen = true; }
-void usaCloseUnitEditor() { renamingClass = false; pickerMode = 0; editorOpen = false; }
+}
+bool commandAvatarEditorMode = false;
+void usaSaveCommandAvatarBlueprint(const SuperHeavyBlueprint& av) {
+    PHYSFS_mkdir("campaign");
+    std::string json = "{\n  \"name\": \"" + av.name + "\",\n  \"bodyId\": \"" + av.bodyId + "\",\n  \"propId\": \"" + av.propId + "\",\n  \"hullVariant\": " + std::to_string(av.hullVariant) + ",\n  \"numTurrets\": " + std::to_string(av.numTurrets) + ",\n  \"turrets\": [\n";
+    for (int t = 0; t < std::min(4, av.numTurrets); ++t) {
+        json += "    { \"weaponId\": \"" + av.turrets[t].weaponId + "\", \"snapX\": " + std::to_string(av.turrets[t].snapX) + ", \"snapY\": " + std::to_string(av.turrets[t].snapY) + ", \"snapZ\": " + std::to_string(av.turrets[t].snapZ) + ", \"scale\": " + std::to_string(av.turrets[t].scale) + " }" + (t + 1 < std::min(4, av.numTurrets) ? ",\n" : "\n");
+    }
+    json += "  ]\n}\n";
+    if (PHYSFS_File* f = PHYSFS_openWrite("campaign/command_avatar.json")) { PHYSFS_writeBytes(f, json.data(), json.size()); PHYSFS_close(f); }
+    auto& gen = getUsaCampaignState().general;
+    gen.bodyId = av.bodyId;
+    gen.propId = av.propId;
+    gen.weapon1Id = (av.numTurrets >= 1) ? av.turrets[0].weaponId : "";
+    gen.weapon2Id = (av.numTurrets >= 2) ? av.turrets[1].weaponId : "";
+    getUsaCampaignState().saveToPhysfs();
+}
+bool usaLoadCommandAvatarBlueprint(SuperHeavyBlueprint& outAv) {
+    if (!PHYSFS_exists("campaign/command_avatar.json")) return false;
+    PHYSFS_File* f = PHYSFS_openRead("campaign/command_avatar.json");
+    if (!f) return false;
+    PHYSFS_sint64 len = PHYSFS_fileLength(f);
+    if (len <= 0) { PHYSFS_close(f); return false; }
+    std::string buf(static_cast<size_t>(len), '\0');
+    PHYSFS_readBytes(f, &buf[0], len);
+    PHYSFS_close(f);
+    auto getStr = [&](const std::string& key, size_t startPos = 0) -> std::string {
+        size_t p = buf.find("\"" + key + "\"", startPos);
+        if (p == std::string::npos) return "";
+        size_t q1 = buf.find('"', buf.find(':', p) + 1);
+        size_t q2 = (q1 != std::string::npos) ? buf.find('"', q1 + 1) : std::string::npos;
+        return (q1 != std::string::npos && q2 != std::string::npos) ? buf.substr(q1 + 1, q2 - q1 - 1) : "";
+    };
+    auto getNum = [&](const std::string& key, size_t startPos = 0, float defVal = 0.0f) -> float {
+        size_t p = buf.find("\"" + key + "\"", startPos);
+        if (p == std::string::npos) return defVal;
+        size_t c = buf.find(':', p);
+        return (c != std::string::npos) ? std::strtof(buf.c_str() + c + 1, nullptr) : defVal;
+    };
+    outAv.name = "Command Avatar";
+    outAv.bodyId = "Body14SUP";
+    std::string pid = getStr("propId");
+    if (!pid.empty()) outAv.propId = pid;
+    int hv = static_cast<int>(getNum("hullVariant", 0, 1.0f));
+    applyHullVariantLayout(outAv, hv);
+    int nt = std::min(4, std::max(1, static_cast<int>(getNum("numTurrets", 0, 2.0f))));
+    outAv.numTurrets = nt;
+    size_t scanPos = buf.find("\"turrets\"");
+    for (int t = 0; t < nt && scanPos != std::string::npos; ++t) {
+        size_t wp = buf.find("\"weaponId\"", scanPos);
+        if (wp == std::string::npos) break;
+        outAv.turrets[t].weaponId = getStr("weaponId", wp);
+        outAv.turrets[t].snapX = getNum("snapX", wp, outAv.turrets[t].snapX);
+        outAv.turrets[t].snapY = getNum("snapY", wp, outAv.turrets[t].snapY);
+        outAv.turrets[t].snapZ = getNum("snapZ", wp, outAv.turrets[t].snapZ);
+        outAv.turrets[t].scale = getNum("scale", wp, 1.0f);
+        scanPos = wp + 10;
+    }
+    return true;
+}
+void usaOpenCommandUnitEditor() { usaOpenUnitEditor(); commandAvatarEditorMode = true; activeDesign.name = "Command Avatar"; activeDesign.bodyId = "Body14SUP"; activeDesign.propId = "tracked01"; applyHullVariantLayout(activeDesign, 1); usaLoadCommandAvatarBlueprint(activeDesign); activeDesign.name = "Command Avatar"; activeDesign.bodyId = "Body14SUP"; statusBanner = "COMMAND UNIT EDITOR - DRAGON SUPER CHASSIS UNLOCKED"; } void usaOpenUnitEditor() { commandAvatarEditorMode = false; pickerMode = 0; pendingPlacementWeaponId.clear(); usaEnsureOverworldDesignAssets(); usaLoadSuperHeavyBlueprints(); undoStack.clear(); redoStack.clear(); resetBlankDesign(); pickerMode = 0; renamingClass = false; editorOpen = true; }
+void usaCloseUnitEditor() { renamingClass = false; pickerMode = 0; pendingPlacementWeaponId.clear(); editorOpen = false; }
 bool usaIsUnitEditorOpen() { return editorOpen; }
 void usaUpdateAndDrawUnitEditor()
 {
+    if (asBodyStats.empty() || !asBodyStats[0].pIMD || asPropulsionStats.empty() || !asPropulsionStats[0].pIMD || asWeaponStats.empty() || !asWeaponStats[0].pIMD) { usaEnsureOverworldDesignAssets(); }
     if (!editorOpen) return;
     clickBoxes.clear(); int sw = pie_GetVideoBufferWidth(), sh = pie_GetVideoBufferHeight();
     pie_UniTransBoxFill(0, 0, sw, 116, pal_RGBA(6, 10, 18, 250)); pie_UniTransBoxFill(0, sh - 28, sw, sh, pal_RGBA(6, 10, 18, 250));
@@ -354,7 +754,7 @@ void usaUpdateAndDrawUnitEditor()
         else { bsWasHeld = false; }
         if (keyPressed(KEY_RETURN)) { renamingClass = false; statusBanner = "RENAMED DESIGN TO: " + u.name; }
     }
-    iV_SetTextColour(pal_RGBA(110, 210, 255, 255)); iV_DrawText("UNIT CLASS EDITOR - GROUND-UP DESIGNER & SIMULATOR", 28, 42, font_large);
+    iV_SetTextColour(pal_RGBA(110, 210, 255, 255)); iV_DrawText(commandAvatarEditorMode ? "COMMAND UNIT EDITOR - COMMAND AVATAR CHASSIS & LOADOUT" : "UNIT DESIGNER 2.0 - GROUND-UP DESIGNER & SIMULATOR", 28, 42, font_large);
     iV_SetTextColour(pal_RGBA(200, 225, 245, 255)); iV_DrawText(statusBanner.c_str(), 28, 64, font_regular);
     drawBtn(102, 28, 76, 250, 28, renamingClass ? ("TYPE: " + u.name + "_") : ("NAME: " + u.name + " [EDIT]"), pal_RGBA(30, 62, 98, 250), pal_RGBA(120, 210, 255, 255));
     drawBtn(109, 286, 76, 156, 28, "SAVED DESIGNS (" + std::to_string(blueprints.size()) + ")", pal_RGBA(26, 56, 92, 245), pal_RGBA(105, 195, 255, 255));
@@ -367,36 +767,23 @@ void usaUpdateAndDrawUnitEditor()
 
     int lx = 28, lw = 310;
     pie_UniTransBoxFill(lx, 116, lx + lw, sh - 28, pal_RGBA(12, 20, 34, 240)); iV_Box(lx, 116, lx + lw, sh - 28, pal_RGBA(60, 140, 210, 220));
-    iV_DrawText("1. CHASSIS (CLICK FOR 3D LIST)", lx + 12, 138, font_regular);
-    drawBtn(201, lx + 12, 148, lw - 24, 26, u.bodyId.empty() ? "SELECT CHASSIS..." : ("HULL: " + u.bodyId), pal_RGBA(26, 52, 82, 240), pal_RGBA(90, 180, 255, 255));
-    iV_DrawText(("UNIFORM SCALE: " + std::to_string(u.bodyScaleX).substr(0, 4) + "x").c_str(), lx + 12, 194, font_regular);
-    drawBtn(202, lx + 180, 178, 52, 24, "-0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
-    drawBtn(203, lx + 238, 178, 56, 24, "+0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
-    iV_DrawText(("X:" + std::to_string(u.bodyScaleX).substr(0, 4) + " Y:" + std::to_string(u.bodyScaleY).substr(0, 4) + " Z:" + std::to_string(u.bodyScaleZ).substr(0, 4)).c_str(), lx + 12, 220, font_regular);
-    drawBtn(204, lx + 12, 228, 90, 24, "WID +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    drawBtn(205, lx + 108, 228, 90, 24, "HGT +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    drawBtn(206, lx + 204, 228, 90, 24, "LEN +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    iV_DrawText(("HULL LIFT Y:" + std::to_string((int)u.bodyOffsetY) + " FORE Z:" + std::to_string((int)u.bodyOffsetZ)).c_str(), lx + 12, 272, font_regular);
-    drawBtn(207, lx + 12, 280, 66, 24, "LIFT -2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(208, lx + 84, 280, 66, 24, "LIFT +2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(209, lx + 158, 280, 66, 24, "FORE -2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(210, lx + 230, 280, 66, 24, "FORE +2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    iV_DrawText("2. PROPULSION (CLICK FOR 3D LIST)", lx + 12, 330, font_regular);
-    drawBtn(220, lx + 12, 340, lw - 24, 26, u.propId.empty() ? "SELECT PROPULSION..." : ("DRIVE: " + u.propId), pal_RGBA(26, 52, 82, 240), pal_RGBA(90, 180, 255, 255));
-    drawBtn(221, lx + 12, 374, lw - 24, 26, u.matchChassisScale ? "MATCH CHASSIS SCALE: ON [AUTO]" : "MATCH CHASSIS SCALE: OFF [SYNC]", pal_RGBA(22, 84, 62, 245), pal_RGBA(95, 240, 175, 255));
-    iV_DrawText(("UNIFORM SCALE: " + std::to_string(u.propScaleX).substr(0, 4) + "x").c_str(), lx + 12, 420, font_regular);
-    drawBtn(225, lx + 180, 404, 52, 24, "-0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
-    drawBtn(226, lx + 238, 404, 56, 24, "+0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
-    iV_DrawText(("X:" + std::to_string(u.propScaleX).substr(0, 4) + " Y:" + std::to_string(u.propScaleY).substr(0, 4) + " Z:" + std::to_string(u.propScaleZ).substr(0, 4)).c_str(), lx + 12, 446, font_regular);
-    drawBtn(227, lx + 12, 454, 90, 24, "WID +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    drawBtn(228, lx + 108, 454, 90, 24, "HGT +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    drawBtn(229, lx + 204, 454, 90, 24, "LEN +0.1", pal_RGBA(28, 48, 72, 240), pal_RGBA(90, 170, 240, 255));
-    iV_DrawText(("DRV LIFT Y:" + std::to_string((int)u.propOffsetY) + " FORE Z:" + std::to_string((int)u.propOffsetZ)).c_str(), lx + 12, 498, font_regular);
-    drawBtn(231, lx + 12, 506, 66, 24, "LIFT -2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(232, lx + 84, 506, 66, 24, "LIFT +2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(233, lx + 158, 506, 66, 24, "FORE -2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    drawBtn(234, lx + 230, 506, 66, 24, "FORE +2", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
-    int estHp = u.bodyId.empty() ? 0 : static_cast<int>(450.0f * u.bodyScaleX * u.bodyScaleY * u.bodyScaleZ);
+    iV_SetTextColour(pal_RGBA(130, 235, 255, 255));
+    iV_DrawText("1. BASE CHASSIS (EXCL. COMMAND DRAGON)", lx + 12, 134, font_regular);
+    drawBtn(201, lx + 12, 142, lw - 24, 26, u.bodyId.empty() ? "SELECT BASE CHASSIS..." : ("CHASSIS: " + u.bodyId), pal_RGBA(26, 52, 82, 240), pal_RGBA(90, 180, 255, 255));
+    iV_SetTextColour(pal_RGBA(130, 235, 255, 255));
+    iV_DrawText("2. HULL VARIANT TIER (TURRET SLOTS)", lx + 12, 186, font_regular);
+    drawBtn(260, lx + 12, 194, lw - 24, 26, "TIER 1: STANDARD HULL [1 TURRET]", u.hullVariant == 0 ? pal_RGBA(24, 96, 74, 250) : pal_RGBA(26, 44, 68, 240), u.hullVariant == 0 ? pal_RGBA(95, 250, 185, 255) : pal_RGBA(85, 160, 230, 240));
+    drawBtn(261, lx + 12, 224, lw - 24, 26, "TIER 2: DOUBLE-WIDE HULL [2 TURRETS]", u.hullVariant == 1 ? pal_RGBA(24, 96, 74, 250) : pal_RGBA(26, 44, 68, 240), u.hullVariant == 1 ? pal_RGBA(95, 250, 185, 255) : pal_RGBA(85, 160, 230, 240));
+    drawBtn(262, lx + 12, 254, lw - 24, 26, isHeavyTierCompatible(u.bodyId) ? "TIER 3: ASSAULT WEDGE [3 TURRETS]" : "TIER 3: WEDGE [LOCKED FOR LIGHT/TIGER]", !isHeavyTierCompatible(u.bodyId) ? pal_RGBA(28, 28, 34, 220) : (u.hullVariant == 2 ? pal_RGBA(24, 96, 74, 250) : pal_RGBA(26, 44, 68, 240)), !isHeavyTierCompatible(u.bodyId) ? pal_RGBA(80, 80, 90, 180) : (u.hullVariant == 2 ? pal_RGBA(95, 250, 185, 255) : pal_RGBA(85, 160, 230, 240)));
+    drawBtn(263, lx + 12, 284, lw - 24, 26, isHeavyTierCompatible(u.bodyId) ? "TIER 4: SIEGE PLATFORM [4 TURRETS]" : "TIER 4: SIEGE [LOCKED FOR LIGHT/TIGER]", !isHeavyTierCompatible(u.bodyId) ? pal_RGBA(28, 28, 34, 220) : (u.hullVariant == 3 ? pal_RGBA(24, 96, 74, 250) : pal_RGBA(26, 44, 68, 240)), !isHeavyTierCompatible(u.bodyId) ? pal_RGBA(80, 80, 90, 180) : (u.hullVariant == 3 ? pal_RGBA(95, 250, 185, 255) : pal_RGBA(85, 160, 230, 240)));
+    iV_SetTextColour(pal_RGBA(130, 235, 255, 255));
+    iV_DrawText("3. PROPULSION SYSTEM", lx + 12, 328, font_regular);
+    drawBtn(220, lx + 12, 336, lw - 24, 26, u.propId.empty() ? "SELECT PROPULSION..." : ("DRIVE: " + u.propId), pal_RGBA(26, 52, 82, 240), pal_RGBA(90, 180, 255, 255));
+    const char* vNames[4] = { "STANDARD (1-TURRET)", "DOUBLE-WIDE (2-TURRET)", "ASSAULT WEDGE (3-TURRET)", "SIEGE PLATFORM (4-TURRET)" };
+    iV_SetTextColour(pal_RGBA(165, 225, 255, 240));
+    iV_DrawText(("ACTIVE VARIANT: " + std::string(vNames[std::max(0, std::min(3, u.hullVariant))])).c_str(), lx + 12, 382, font_regular);
+    iV_DrawText("DRAGON CHASSIS: RESERVED FOR COMMAND AVATAR", lx + 12, 404, font_regular);
+    int estHp = u.bodyId.empty() ? 0 : static_cast<int>(450.0f * u.bodyScaleX * u.bodyScaleY * u.bodyScaleZ) + u.numExtraHulls * 350 + u.numExtraProps * 120;
     iV_SetTextColour(pal_RGBA(120, 245, 165, 255)); iV_DrawText(("CLASS HP: " + std::to_string(estHp) + "   TURRETS: " + std::to_string(u.numTurrets)).c_str(), lx + 12, sh - 44, font_regular);
 
     int rx = sw - 338, viewW = std::max(280, rx - (lx + lw) - 24), viewH = sh - 188, viewCx = lx + lw + 12 + viewW / 2, viewCy = 116 + viewH / 2;
@@ -410,7 +797,7 @@ void usaUpdateAndDrawUnitEditor()
 
     pie_UniTransBoxFill(rx, 116, rx + lw, sh - 28, pal_RGBA(12, 20, 34, 240)); iV_Box(rx, 116, rx + lw, sh - 28, pal_RGBA(60, 140, 210, 220));
     iV_SetTextColour(WZCOL_WHITE); iV_DrawText("3. TURRET HARDPOINT SNAPPING", rx + 12, 138, font_regular);
-    int maxAllowed = (std::max({ u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ }) >= 1.60f) ? 4 : 3;
+    int maxAllowed = std::max(1, std::min(4, u.hullVariant + 1));
     iV_DrawText(("TURRETS: " + std::to_string(u.numTurrets) + " / " + std::to_string(maxAllowed)).c_str(), rx + 12, 162, font_regular);
     drawBtn(401, rx + 180, 146, 52, 24, "-1", pal_RGBA(45, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
     drawBtn(402, rx + 238, 146, 56, 24, "+1", pal_RGBA(45, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
@@ -418,9 +805,9 @@ void usaUpdateAndDrawUnitEditor()
     auto& tr = u.turrets[activeTurretSlot];
     drawBtn(420, rx + 12, 212, lw - 24, 26, "WEAPON: " + tr.weaponId, pal_RGBA(26, 52, 82, 240), pal_RGBA(90, 180, 255, 255));
     drawBtn(421, rx + 12, 246, lw - 24, 26, std::string("PRESET: ") + kPresetNames[tr.presetIndex % 6], pal_RGBA(24, 76, 92, 245), pal_RGBA(100, 225, 255, 255));
-    iV_DrawText(("TURRET SCALE: " + std::to_string(tr.scale).substr(0, 4) + "x").c_str(), rx + 12, 294, font_regular);
-    drawBtn(422, rx + 180, 278, 52, 24, "-0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
-    drawBtn(423, rx + 238, 278, 56, 24, "+0.15", pal_RGBA(40, 45, 65, 240), pal_RGBA(120, 180, 240, 255));
+    iV_DrawText("TURRET MOUNT: LOCKED 1.0x SCALE", rx + 12, 294, font_regular);
+    // turret scale removed
+    // turret scale removed
     iV_DrawText(("SNAP X: " + std::to_string((int)tr.snapX)).c_str(), rx + 12, 326, font_regular); drawBtn(430, rx + 180, 310, 52, 24, "X -3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255)); drawBtn(431, rx + 238, 310, 56, 24, "X +3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
     iV_DrawText(("SNAP Y: " + std::to_string((int)tr.snapY)).c_str(), rx + 12, 358, font_regular); drawBtn(432, rx + 180, 342, 52, 24, "Y -3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255)); drawBtn(433, rx + 238, 342, 56, 24, "Y +3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
     iV_DrawText(("SNAP Z: " + std::to_string((int)tr.snapZ)).c_str(), rx + 12, 390, font_regular); drawBtn(434, rx + 180, 374, 52, 24, "Z -3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255)); drawBtn(435, rx + 238, 374, 56, 24, "Z +3", pal_RGBA(35, 55, 80, 240), pal_RGBA(100, 190, 255, 255));
@@ -488,22 +875,22 @@ void usaUpdateAndDrawUnitEditor()
             }
         }
     }
-    else if (pickerMode == 1 || pickerMode == 2) { clickBoxes.clear();
+    else if (pickerMode == 1 || pickerMode == 2 || pickerMode == 6 || pickerMode == 7) { clickBoxes.clear();
         int gx = 160, gy = 116, gw = sw - 320, gh = sh - 150;
         pie_UniTransBoxFill(gx, gy, gx + gw, gy + gh, pal_RGBA(8, 16, 28, 252)); iV_Box(gx, gy, gx + gw, gy + gh, pal_RGBA(110, 215, 255, 255));
-        iV_SetTextColour(pal_RGBA(130, 225, 255, 255)); iV_DrawText(pickerMode == 1 ? "SELECT CHASSIS MODEL (3D RENDERED GALLERY)" : "SELECT PROPULSION SYSTEM (3D RENDERED GALLERY)", gx + 18, gy + 26, font_large);
+        iV_SetTextColour(pal_RGBA(130, 225, 255, 255)); iV_DrawText((pickerMode == 1 || pickerMode == 6) ? "SELECT CHASSIS MODEL (3D RENDERED GALLERY)" : "SELECT PROPULSION SYSTEM (3D RENDERED GALLERY)", gx + 18, gy + 26, font_large);
         drawBtn(699, gx + gw - 110, gy + 8, 96, 26, "CLOSE [X]", pal_RGBA(115, 28, 28, 250), pal_RGBA(255, 110, 110, 255));
-        int count = (pickerMode == 1) ? 10 : 5, cols = 5, cw = (gw - 24 - (cols - 1) * 10) / cols, ch = (pickerMode == 1) ? 165 : 210;
+        int count = (pickerMode == 1 || pickerMode == 6) ? 9 : 5, cols = 5, cw = (gw - 24 - (cols - 1) * 10) / cols, ch = (pickerMode == 1 || pickerMode == 6) ? 165 : 210;
         for (int idx = 0; idx < count; ++idx) {
             int col = idx % cols, row = idx / cols, cxCard = gx + 12 + col * (cw + 10), cyCard = gy + 44 + row * (ch + 12);
-            std::string itemId = (pickerMode == 1) ? kBodies[idx] : kProps[idx], itemName = (pickerMode == 1) ? kBodyNames[idx] : kPropNames[idx];
-            bool isSel = (pickerMode == 1) ? (u.bodyId == itemId) : (u.propId == itemId);
-            clickBoxes.push_back({ (pickerMode == 1 ? 600 : 650) + idx, cxCard, cyCard, cw, ch });
+            std::string itemId = (pickerMode == 1 || pickerMode == 6) ? kBodies[idx] : kProps[idx], itemName = (pickerMode == 1 || pickerMode == 6) ? kBodyNames[idx] : kPropNames[idx];
+            bool isSel = (pickerMode == 1 || pickerMode == 6) ? (u.bodyId == itemId) : (u.propId == itemId);
+            clickBoxes.push_back({ ((pickerMode == 1 || pickerMode == 6) ? 600 : 650) + idx, cxCard, cyCard, cw, ch });
             pie_UniTransBoxFill(cxCard, cyCard, cxCard + cw, cyCard + ch, isSel ? pal_RGBA(22, 72, 108, 245) : pal_RGBA(14, 26, 44, 240));
             iV_Box(cxCard, cyCard, cxCard + cw, cyCard + ch, isSel ? pal_RGBA(110, 245, 175, 255) : pal_RGBA(65, 145, 215, 230));
-            int cIdx = getCompFromID(pickerMode == 1 ? COMP_BODY : COMP_PROPULSION, WzString::fromUtf8(itemId));
+            int cIdx = getCompFromID((pickerMode == 1 || pickerMode == 6) ? COMP_BODY : COMP_PROPULSION, WzString::fromUtf8(itemId));
             if (cIdx >= 0) {
-                const iIMDBaseShape* bSh = (pickerMode == 1) ? asBodyStats[cIdx].pIMD : asPropulsionStats[cIdx].pIMD;
+                const iIMDBaseShape* bSh = (pickerMode == 1 || pickerMode == 6) ? asBodyStats[cIdx].pIMD : asPropulsionStats[cIdx].pIMD;
                 if (bSh) {
                     static float sGalRot = 0.0f; sGalRot = std::fmod(sGalRot + 0.045f, 360.0f);
                     const iIMDShape* rootImd = bSh->displayModel();
@@ -593,17 +980,30 @@ void usaUpdateAndDrawUnitEditor()
         else if ((wi = getCompFromID(COMP_BRAIN, pwid)) >= 0 && asBrainStats[wi].psWeaponStat) { drawCursorPart(asBrainStats[wi].psWeaponStat->pMountGraphic); drawCursorPart(asBrainStats[wi].psWeaponStat->pIMD); }
         pie_BeginInterface(); pie_SetGeometricOffset(pie_GetVideoBufferWidth() / 2, pie_GetVideoBufferHeight() / 2);
         iV_SetTextColour(pal_RGBA(120, 255, 210, 255));
-        iV_DrawText(("PLACING: " + pendingPlacementLabel + " (CLICK ANY HULL CROSSHAIR)").c_str(), curMx + 18, curMy - 8, font_regular);
+        // legacy cursor label removed
     }
 }
 bool usaHandleUnitEditorClick(int mx, int my, bool rightClick)
 {
     if (!editorOpen) return false;
+    if (rightClick) {
+        if (!pendingPlacementWeaponId.empty() || !pendingHullId.empty() || !pendingPropId.empty()) {
+            pendingPlacementWeaponId.clear(); pendingHullId.clear(); pendingPropId.clear(); pendingPlacementKind = 0;
+            statusBanner = "DROPPED HELD PART (CANCELLED)";
+            return true;
+        }
+        if (pickerMode != 0 || renamingClass) {
+            pickerMode = 0; renamingClass = false;
+            statusBanner = "CANCELLED ACTION";
+            return true;
+        }
+        return true;
+    }
     SuperHeavyBlueprint& u = activeDesign; auto& tr = u.turrets[activeTurretSlot];
     float dir = rightClick ? -1.0f : 1.0f;
     auto syncScaleRules = [&]() {
-        int maxT = (std::max({ u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ }) >= 1.60f) ? 4 : 3;
-        if (maxT == 4 && u.numTurrets == 3) u.numTurrets = 4;
+        int maxT = std::max(1, std::min(4, u.hullVariant + 1));
+        if (maxT == 4 && u.numTurrets == 3) u.numTurrets = std::min(u.numTurrets, 4);
         if (u.numTurrets > maxT) u.numTurrets = maxT;
         activeTurretSlot = std::min(activeTurretSlot, std::max(0, u.numTurrets - 1));
         resyncAttachedTurretsToHull(u); if (u.matchChassisScale) { u.propScaleX = u.bodyScaleX; u.propScaleY = std::max(1.0f, u.bodyScaleY * 0.94f); u.propScaleZ = u.bodyScaleZ; u.bodyOffsetY = (u.propScaleY - 1.0f) * 12.0f; u.propOffsetY = 0.0f; u.propOffsetZ = 0.0f; }
@@ -617,9 +1017,22 @@ bool usaHandleUnitEditorClick(int mx, int my, bool rightClick)
         case 102: if (!renamingClass) pushUndoState(); renamingClass = !renamingClass; if (renamingClass) inputClearBuffer(); statusBanner = renamingClass ? "TYPE DESIGN NAME ON KEYBOARD (ENTER TO CONFIRM)" : ("CONFIRMED: " + u.name); break;
         case 109: pickerMode = (pickerMode == 3) ? 0 : 3; statusBanner = blueprints.empty() ? "NO SAVED DESIGNS YET" : "SELECT A SAVED DESIGN TO LOAD"; break;
         case 108: resetBlankDesign(); pickerMode = 0; statusBanner = "CLEARED DESIGN TO BLANK CANVAS"; break;
-        case 105: { if (u.bodyId.empty() || u.propId.empty()) { statusBanner = "CANNOT SAVE BLANK DESIGN - PICK CHASSIS & PROPULSION FIRST"; break; } if (u.numTurrets <= 0) u.numTurrets = 1; bool upd = false; for (auto& ex : blueprints) if (ex.name == u.name) { ex = u; upd = true; break; } if (!upd) blueprints.push_back(u); usaSaveSuperHeavyBlueprints(); statusBanner = "SAVED DESIGN: " + u.name + " (" + std::to_string(blueprints.size()) + " TOTAL)"; break; }
-        case 107: { if (u.bodyId.empty() || u.propId.empty()) { statusBanner = "SELECT & SAVE A DESIGN BEFORE LAUNCHING SIMULATOR!"; break; } if (u.numTurrets <= 0) u.numTurrets = 1; bool upd = false; for (auto& ex : blueprints) if (ex.name == u.name) { ex = u; upd = true; break; } if (!upd) blueprints.push_back(u); usaSaveSuperHeavyBlueprints(); usaSimulatorClassName = u.name; usaCloseUnitEditor(); usaLaunchSimulatorArena(); return true; }
+        case 105: { if (u.bodyId.empty() || u.propId.empty()) { statusBanner = "CANNOT SAVE BLANK DESIGN - PICK CHASSIS & PROPULSION FIRST"; break; } if (u.numTurrets <= 0) u.numTurrets = std::min(u.numTurrets, 1); bool upd = false; for (auto& ex : blueprints) if (ex.name == u.name) { ex = u; upd = true; break; } if (!upd) blueprints.push_back(u); if (commandAvatarEditorMode) { u.name = "Command Avatar"; u.bodyId = "Body14SUP"; usaSaveCommandAvatarBlueprint(u); statusBanner = "SAVED COMMAND AVATAR (DRAGON SUPER CHASSIS)"; } else { if (u.bodyId == "Body14SUP") { statusBanner = "DRAGON CHASSIS IS EXCLUSIVE TO COMMAND AVATAR!"; break; } usaSaveSuperHeavyBlueprints(); statusBanner = "SAVED DESIGN: " + u.name + " (" + std::to_string(blueprints.size()) + " TOTAL)"; } break; }
+        case 107: { if (u.bodyId.empty() || u.propId.empty()) { statusBanner = "SELECT & SAVE A DESIGN BEFORE LAUNCHING SIMULATOR!"; break; } if (u.numTurrets <= 0) u.numTurrets = std::min(u.numTurrets, 1); bool upd = false; for (auto& ex : blueprints) if (ex.name == u.name) { ex = u; upd = true; break; } if (!upd) blueprints.push_back(u); usaSaveSuperHeavyBlueprints(); usaSimulatorClassName = u.name; usaCloseUnitEditor(); usaLaunchSimulatorArena(); extern void usaApplyNativeBattleSetup(); return true; }
         case 106: usaCloseUnitEditor(); break;
+        case 260: applyHullVariantLayout(u, 0); statusBanner = "VARIANT: STANDARD HULL (1 TURRET SLOT)"; break;
+        case 261: applyHullVariantLayout(u, 1); statusBanner = "VARIANT: DOUBLE-WIDE HULL (2 TURRET SLOTS)"; break;
+        case 262: if (!isHeavyTierCompatible(u.bodyId)) { statusBanner = "ASSAULT WEDGE NOT AVAILABLE FOR TIGER / VIPER / BUG"; break; } applyHullVariantLayout(u, 2); statusBanner = "VARIANT: ASSAULT WEDGE (3 TURRET SLOTS)"; break;
+        case 263: if (!isHeavyTierCompatible(u.bodyId)) { statusBanner = "SIEGE PLATFORM NOT AVAILABLE FOR TIGER / VIPER / BUG"; break; } applyHullVariantLayout(u, 3); statusBanner = "VARIANT: SIEGE PLATFORM (4 TURRET SLOTS)"; break;
+        case 250: bodyBuilderMode = !bodyBuilderMode; pendingPlacementWeaponId.clear(); statusBanner = bodyBuilderMode ? "BODY BUILDER OPEN: ATTACH SUB-HULLS, EXTRA DRIVES, OR TOGGLE SCALE" : "STANDARD CHASSIS VIEW"; break;
+        case 251: if (u.bodyId.empty()) { statusBanner = "SELECT A PRIMARY CHASSIS FIRST!"; break; } pickerMode = 6; statusBanner = "SELECT SUB-HULL TO ATTACH TO BODY"; break;
+        case 252: pendingHullYaw = std::fmod(pendingHullYaw + 45.0f, 360.0f); statusBanner = "SUB-HULL ROTATION: " + std::to_string((int)pendingHullYaw) + " DEG"; break;
+        case 253: u.numExtraHulls = 0; statusBanner = "CLEARED ALL ATTACHED SUB-HULLS"; break;
+        case 254: if (u.bodyId.empty()) { statusBanner = "SELECT A PRIMARY CHASSIS FIRST!"; break; } pendingPlacementKind = 1; pendingPlacementWeaponId = u.bodyId; pendingPlacementLabel = "ARMOR CONNECTOR BLOCK"; statusBanner = "HOLDING CONNECTOR BLOCK - LEFT-CLICK BETWEEN HULLS TO BRIDGE (RMB CANCEL)"; break;
+        case 255: u.numExtraProps = 0; statusBanner = "CLEARED ALL EXTRA PROPULSION DRIVES"; break;
+        case 256: u.scaleUnlocked = !u.scaleUnlocked; if (!u.scaleUnlocked) { u.bodyScaleX = u.bodyScaleY = u.bodyScaleZ = 1.0f; u.propScaleX = u.propScaleY = u.propScaleZ = 1.0f; u.bodyOffsetY = 0.0f; resyncAttachedTurretsToHull(u); } statusBanner = u.scaleUnlocked ? "SCALE OVERRIDE ENABLED (SUPER-HEAVY MODE)" : "SCALE LOCKED TO 1.0x STANDARD"; break;
+        case 900: case 901: case 902: case 903: case 904: case 905: case 906: case 907: case 908: case 909: { int idx = b.id - 900; pendingPlacementKind = 1; pendingPlacementWeaponId = kBodies[idx]; pendingPlacementLabel = kBodyNames[idx]; pickerMode = 0; statusBanner = "HOLDING SUB-HULL: " + pendingPlacementLabel + " - LEFT-CLICK BODY TO FUSE (RMB CANCEL)"; break; }
+        case 920: case 921: case 922: case 923: case 924: { int idx = b.id - 920; pendingPlacementKind = 2; pendingPlacementWeaponId = kProps[idx]; pendingPlacementLabel = kPropNames[idx]; pickerMode = 0; statusBanner = "HOLDING DRIVE: " + pendingPlacementLabel + " - LEFT-CLICK BODY TO MOUNT (RMB CANCEL)"; break; }
         case 201: pickerMode = (pickerMode == 1) ? 0 : 1; statusBanner = "SELECT CHASSIS FROM 3D GALLERY"; break;
         case 202: u.bodyScaleX = std::max(1.25f, std::min(3.0f, u.bodyScaleX - 0.15f * dir)); u.bodyScaleY = std::max(1.25f, std::min(3.0f, u.bodyScaleY - 0.15f * dir)); u.bodyScaleZ = std::max(1.25f, std::min(3.0f, u.bodyScaleZ - 0.15f * dir)); syncScaleRules(); break;
         case 203: u.bodyScaleX = std::max(1.25f, std::min(3.0f, u.bodyScaleX + 0.15f * dir)); u.bodyScaleY = std::max(1.25f, std::min(3.0f, u.bodyScaleY + 0.15f * dir)); u.bodyScaleZ = std::max(1.25f, std::min(3.0f, u.bodyScaleZ + 0.15f * dir)); syncScaleRules(); break;
@@ -638,7 +1051,7 @@ bool usaHandleUnitEditorClick(int mx, int my, bool rightClick)
         case 301: autoSpin = false; previewYaw -= 18.0f * dir; break; case 302: autoSpin = !autoSpin; break; case 303: autoSpin = false; previewYaw += 18.0f * dir; break;
         case 304: previewZoom = std::max(0.55f, std::min(1.85f, previewZoom - 0.15f * dir)); break; case 305: previewZoom = std::max(0.55f, std::min(1.85f, previewZoom + 0.15f * dir)); break;
         case 401: u.numTurrets = std::max(0, std::min(4, u.numTurrets - (rightClick ? -1 : 1))); activeTurretSlot = std::min(activeTurretSlot, std::max(0, u.numTurrets - 1)); break;
-        case 402: { int maxT = (std::max({ u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ }) >= 1.60f) ? 4 : 3; u.numTurrets = std::max(0, std::min(maxT, u.numTurrets + (rightClick ? -1 : 1))); break; }
+        case 402: { int maxT = std::max(1, std::min(4, u.hullVariant + 1)); u.numTurrets = std::max(0, std::min(maxT, u.numTurrets + (rightClick ? -1 : 1))); break; }
         case 410: case 411: case 412: case 413: activeTurretSlot = b.id - 410; break;
         case 420: pickerMode = (pickerMode == 4 || pickerMode == 5) ? 0 : 4; statusBanner = "SELECT WEAPON OR UTILITY CATEGORY"; break;
         case 421: tr.presetIndex = (tr.presetIndex + (rightClick ? 5 : 1)) % 6; applyTurretPreset(u, activeTurretSlot); statusBanner = std::string("PRESET: ") + kPresetNames[tr.presetIndex]; break;
@@ -647,13 +1060,38 @@ bool usaHandleUnitEditorClick(int mx, int my, bool rightClick)
         case 430: tr.snapX -= 3.0f * dir; break; case 431: tr.snapX += 3.0f * dir; break;
         case 432: tr.snapY -= 3.0f * dir; break; case 433: tr.snapY += 3.0f * dir; break;
         case 434: tr.snapZ -= 3.0f * dir; break; case 435: tr.snapZ += 3.0f * dir; break;
-        case 550: { if (!pendingPlacementWeaponId.empty() && lastHoverHit.hit) { int targetSlot = activeTurretSlot; int occ = -1; for (int t = 0; t < u.numTurrets; ++t) if (std::hypot(u.turrets[t].snapX - lastHoverHit.x, u.turrets[t].snapZ - lastHoverHit.z) < 5.5f) { occ = t; break; } int maxT = (std::max({ u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ }) >= 1.60f) ? 4 : 3; if (occ >= 0) targetSlot = occ; else if (u.numTurrets < maxT) { targetSlot = u.numTurrets; u.numTurrets++; } activeTurretSlot = targetSlot; auto& sr = u.turrets[targetSlot]; sr.nodeIndex = -1; sr.weaponId = pendingPlacementWeaponId; sr.snapX = lastHoverHit.x; sr.snapY = lastHoverHit.y; sr.snapZ = lastHoverHit.z; sr.pitch = lastHoverHit.pitch; sr.roll = lastHoverHit.roll; statusBanner = "PLACED " + pendingPlacementLabel + " ON MOUNT " + std::to_string(targetSlot + 1) + " (FLUSH TO BODY)"; pendingPlacementWeaponId.clear(); } break; }
+        case 550: {
+            if (!pendingPlacementWeaponId.empty() && lastHoverHit.hit) {
+                if (pendingPlacementKind == 1) {
+                    if (u.numExtraHulls < 4) {
+                        u.extraHulls[u.numExtraHulls++] = { pendingPlacementWeaponId, u.bodyScaleX, u.bodyScaleY, u.bodyScaleZ, lastGhostSnap.x, lastGhostSnap.y, lastGhostSnap.z, pendingHullYaw };
+                        statusBanner = "FUSED SUB-HULL: " + pendingPlacementLabel + " (" + std::to_string(u.numExtraHulls) + "/4)";
+                    } else { statusBanner = "MAX 4 SUB-HULLS REACHED"; }
+                } else if (pendingPlacementKind == 2) {
+                    if (u.numExtraProps < 4) {
+                        u.extraProps[u.numExtraProps++] = { pendingPlacementWeaponId, u.propScaleX, u.propScaleY, u.propScaleZ, lastGhostSnap.x, 0.0f, lastGhostSnap.z };
+                        statusBanner = "MOUNTED EXTRA DRIVE: " + pendingPlacementLabel + " (" + std::to_string(u.numExtraProps) + "/4)";
+                    } else { statusBanner = "MAX 4 EXTRA DRIVES REACHED"; }
+                } else {
+                    int targetSlot = activeTurretSlot, occ = -1;
+                    for (int t = 0; t < u.numTurrets; ++t) if (std::hypot(u.turrets[t].snapX - lastHoverHit.x, u.turrets[t].snapZ - lastHoverHit.z) < 5.5f) { occ = t; break; }
+                    int maxT = std::max(1, std::min(4, u.hullVariant + 1));
+                    if (occ >= 0) targetSlot = occ;
+                    else if (u.numTurrets < maxT) { targetSlot = u.numTurrets; u.numTurrets++; }
+                    activeTurretSlot = targetSlot; auto& sr = u.turrets[targetSlot];
+                    sr.nodeIndex = -1; sr.weaponId = pendingPlacementWeaponId; sr.snapX = lastHoverHit.x; sr.snapY = lastHoverHit.y; sr.snapZ = lastHoverHit.z; sr.pitch = lastHoverHit.pitch; sr.roll = lastHoverHit.roll;
+                    statusBanner = "PLACED " + pendingPlacementLabel + " ON MOUNT " + std::to_string(targetSlot + 1);
+                }
+                pendingPlacementWeaponId.clear(); pendingPlacementKind = 0;
+            }
+            break;
+        }
         case 699: deleteConfirmIdx = -1; pickerMode = 0; break;
         case 898: pickerMode = 4; statusBanner = "SELECT WEAPON OR UTILITY CATEGORY"; break;
         case 800: case 801: case 802: case 803: case 804: case 805: case 806: case 807: selectedWeaponCategory = b.id - 800; pickerMode = 5; statusBanner = std::string("CATEGORY: ") + kCatNames[selectedWeaponCategory]; break; case 790: if (deleteConfirmIdx >= 0 && deleteConfirmIdx < static_cast<int>(blueprints.size())) { statusBanner = "DELETED DESIGN: " + blueprints[deleteConfirmIdx].name; blueprints.erase(blueprints.begin() + deleteConfirmIdx); usaSaveSuperHeavyBlueprints(); } deleteConfirmIdx = -1; break; case 791: deleteConfirmIdx = -1; break;
-        case 600: case 601: case 602: case 603: case 604: case 605: case 606: case 607: case 608: case 609: { int idx = b.id - 600; u.bodyId = kBodies[idx]; resyncAttachedTurretsToHull(u); pickerMode = 0; statusBanner = std::string("EQUIPPED HULL: ") + kBodyNames[idx]; break; }
-        case 650: case 651: case 652: case 653: case 654: { int idx = b.id - 650; u.propId = kProps[idx]; pickerMode = 0; syncScaleRules(); statusBanner = std::string("EQUIPPED DRIVE: ") + kPropNames[idx]; break; }
-        default: if (b.id >= 810 && b.id < 890) { int mIdx = b.id - 810; pendingPlacementWeaponId = kTurretModules[mIdx].id; pendingPlacementLabel = kTurretModules[mIdx].label; pickerMode = 0; statusBanner = std::string("ARMED: ") + pendingPlacementLabel + " - CLICK ANY GLOWING HULL SNAP POINT TO MOUNT"; } else if (b.id >= 750 && b.id < 750 + static_cast<int>(blueprints.size())) { deleteConfirmIdx = b.id - 750; } else if (deleteConfirmIdx < 0 && b.id >= 700 && b.id < 700 + static_cast<int>(blueprints.size())) { activeDesign = blueprints[b.id - 700]; activeTurretSlot = 0; pickerMode = 0; statusBanner = "LOADED SAVED DESIGN: " + activeDesign.name; } break;
+        case 600: case 601: case 602: case 603: case 604: case 605: case 606: case 607: case 608: case 609: { int idx = b.id - 600; if ((pickerMode == 6 || bodyBuilderMode) && !u.bodyId.empty()) { pendingPlacementKind = 1; pendingPlacementWeaponId = kBodies[idx]; pendingPlacementLabel = kBodyNames[idx]; pickerMode = 0; statusBanner = std::string("HOLDING SUB-HULL: ") + kBodyNames[idx] + " - LEFT-CLICK BODY TO FUSE (RMB CANCEL)"; } else { u.bodyId = kBodies[idx]; applyHullVariantLayout(u, u.hullVariant); pickerMode = 0; statusBanner = std::string("EQUIPPED HULL: ") + kBodyNames[idx]; } break; }
+        case 650: case 651: case 652: case 653: case 654: { int idx = b.id - 650; if ((pickerMode == 7 || bodyBuilderMode) && !u.propId.empty()) { pendingPlacementKind = 2; pendingPlacementWeaponId = kProps[idx]; pendingPlacementLabel = kPropNames[idx]; pickerMode = 0; statusBanner = std::string("HOLDING EXTRA DRIVE: ") + kPropNames[idx] + " - LEFT-CLICK FRAME TO MOUNT (RMB CANCEL)"; } else { u.propId = kProps[idx]; pickerMode = 0; syncScaleRules(); statusBanner = std::string("EQUIPPED DRIVE: ") + kPropNames[idx]; } break; }
+        default: if (b.id >= 810 && b.id < 890) { int mIdx = b.id - 810; pendingPlacementKind = 0; pendingPlacementWeaponId = kTurretModules[mIdx].id; pendingPlacementLabel = kTurretModules[mIdx].label; pickerMode = 0; statusBanner = std::string("ARMED: ") + pendingPlacementLabel + " - CLICK ANY GLOWING HULL SNAP POINT TO MOUNT"; } else if (b.id >= 750 && b.id < 750 + static_cast<int>(blueprints.size())) { deleteConfirmIdx = b.id - 750; } else if (deleteConfirmIdx < 0 && b.id >= 700 && b.id < 700 + static_cast<int>(blueprints.size())) { activeDesign = blueprints[b.id - 700]; activeTurretSlot = 0; pickerMode = 0; statusBanner = "LOADED SAVED DESIGN: " + activeDesign.name; } break;
         }
         return true;
     }
@@ -661,9 +1099,10 @@ bool usaHandleUnitEditorClick(int mx, int my, bool rightClick)
 }
 void usaLaunchSimulatorArena()
 {
+    if (!activeDesign.bodyId.empty() && !activeDesign.propId.empty()) { usaSimulatorClassName = activeDesign.name; bool found = false; for (auto& b : blueprints) if (b.name == activeDesign.name) { b = activeDesign; found = true; break; } if (!found) blueprints.push_back(activeDesign); }
     bUsaSimulatorMode = true; bUsaPrebattle = false; bUsaStripVanillaLobby = true; bUsaSessionActive = true;
     std::string jStr = "{\n  \"challenge\": {\n    \"name\": \"Unit Class Simulator Arena\",\n    \"map\": \"Sk-Rush\",\n    \"maxPlayers\": 2,\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n    \"bases\": 0,\n    \"powerLevel\": 2,\n    \"alliances\": 0,\n    \"techLevel\": 3,\n    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 },\n    \"player_1\": { \"name\": \"Simulator Range\", \"team\": 1, \"position\": 1, \"colour\": 7, \"ai\": \"null\" }\n  }\n}\n";
-    PHYSFS_mkdir("tests"); if (PHYSFS_File* f = PHYSFS_openWrite("tests/usa.json")) { PHYSFS_writeBytes(f, jStr.data(), jStr.size()); PHYSFS_close(f); }
+    PHYSFS_mkdir("tests"); if (PHYSFS_File* sf = PHYSFS_openWrite("tests/usa_sim.flag")) { PHYSFS_writeBytes(sf, "1", 1); PHYSFS_close(sf); } if (PHYSFS_File* f = PHYSFS_openWrite("tests/usa.json")) { PHYSFS_writeBytes(f, jStr.data(), jStr.size()); PHYSFS_close(f); }
     std::string bStr = "{\n  \"stateName\": \"COMBAT TEST ARENA (SK-RUSH)\",\n  \"factionName\": \"Simulator Range\",\n  \"mapName\": \"Sk-Rush\",\n  \"mode\": \"simulator\",\n  \"turn\": 1,\n  \"power\": 50000\n}\n";
     if (PHYSFS_File* bf = PHYSFS_openWrite("tests/usa_briefing.json")) { PHYSFS_writeBytes(bf, bStr.data(), bStr.size()); PHYSFS_close(bf); }
     usaSetSkirmishTestName("usa.json"); challengeName = "usa.json";
