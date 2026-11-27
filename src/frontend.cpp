@@ -1,4 +1,5 @@
 #include "usa_unit_editor.h"
+#include "usa_map_gen.h"
 #pragma warning(disable : 4505)
 #include "usa_metagame_bridge.h"
 /*
@@ -218,6 +219,7 @@ addTopForm(false);
 addBottomForm();
 addTextButton(FRONTEND_NEWGAME, FRONTEND_POS3X, FRONTEND_POS3Y, _("Unit Designer 2.0"), WBUT_TXTCENTRE);
 addTextButton(FRONTEND_CMDEDITOR, FRONTEND_POS4X, FRONTEND_POS4Y, _("Command Unit Editor"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_BOTFORM + 55, FRONTEND_POS5X, FRONTEND_POS5Y, _("Mapgen"), WBUT_TXTCENTRE);
 addSideText(FRONTEND_SIDETEXT, FRONTEND_SIDEX, FRONTEND_SIDEY, _("EDITOR SUITE"));
 addMultiBut(psWScreen, FRONTEND_BOTFORM, FRONTEND_QUIT, 10, 10, 30, 29, P_("menu", "Return"), IMAGE_RETURN, IMAGE_RETURN_HI, IMAGE_RETURN_HI);
 }
@@ -225,6 +227,7 @@ addMultiBut(psWScreen, FRONTEND_BOTFORM, FRONTEND_QUIT, 10, 10, 30, 29, P_("menu
 bool runEditorSuiteMenu()
 {
 	// keep bUsaSimulatorMode active when launching from Editor Suite
+if (usaIsMapGenOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleMapGenClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleMapGenClick(mouseX(), mouseY(), true); } usaUpdateAndDrawMapGen(); return true; }
 if (usaIsUnitEditorOpen())
 {
 if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); }
@@ -241,6 +244,9 @@ usaOpenUnitEditor();
 break;
 case FRONTEND_CMDEDITOR:
 usaOpenCommandUnitEditor();
+break;
+case FRONTEND_BOTFORM + 55:
+usaOpenMapGen();
 break;
 case FRONTEND_QUIT:
 changeTitleMode(TITLE);
@@ -280,7 +286,8 @@ bool runTitleMenu()
 		bUsaPrebattle = true;
 	}
 
-    extern bool bUsaReturnToEditorAfterSim; if (bUsaReturnToEditorAfterSim) { bUsaReturnToEditorAfterSim = false; usaOpenUnitEditor(); changeTitleMode(EDITORSUITE); return true; } if (usaIsUnitEditorOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); } usaUpdateAndDrawUnitEditor(); return true; }
+    extern bool bUsaReturnToEditorAfterSim; if (bUsaReturnToEditorAfterSim) { bUsaReturnToEditorAfterSim = false; usaOpenUnitEditor(); changeTitleMode(EDITORSUITE); return true; } if (usaIsMapGenOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleMapGenClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleMapGenClick(mouseX(), mouseY(), true); } usaUpdateAndDrawMapGen(); return true; }
+if (usaIsUnitEditorOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); } usaUpdateAndDrawUnitEditor(); return true; }
 	if (bUsaPrebattle)
 	{
 		runUsaPrebattleTick();

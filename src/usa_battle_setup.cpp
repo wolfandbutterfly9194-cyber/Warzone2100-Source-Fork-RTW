@@ -4,6 +4,7 @@
 #include "usa_unit_editor.h"
 #include "usa_battle_setup.h"
 #include "usa_scav_gen.h"
+#include "usa_map_gen.h"
 #include "usa_campaign_state.h"
 #include "lib/framework/frame.h"
 #include "droid.h"
@@ -138,7 +139,7 @@ namespace
         int ty = std::max(4, std::min(mapHeight - 5, tileY));
         int wx = world_coord(tx) + TILE_UNITS / 2;
         int wy = world_coord(ty) + TILE_UNITS / 2;
-        DROID* psDroid = reallyBuildDroid(psTmpl, Position(wx, wy, 0), player, false);
+        DROID* psDroid = reallyBuildDroid(psTmpl, Position(wx, wy, map_Height(wx, wy)), player, false);
         if (psDroid != nullptr)
         {
             if (psTmpl->droidType == DROID_CONSTRUCT) psDroid->droidType = DROID_CONSTRUCT;
@@ -242,6 +243,139 @@ void usaApplyNativeBattleSetup()
         std::vector<STRUCTURE*> oldS(apsStructLists.at(1).begin(), apsStructLists.at(1).end());
         std::vector<DROID*> oldD(apsDroidLists.at(1).begin(), apsDroidLists.at(1).end());
 
+        bool isWzEditorMap = (strncmp(game.map, "USA_", 4) == 0);
+        if (isWzEditorMap)
+        {
+            // Scan all 4 map edges for the largest, flattest, uncontested open beachhead
+            int bestLzX = mapWidth / 2;
+            int bestLzY = std::max(14, mapHeight - 18);
+            int bestScore = -999999;
+
+            for (int y = 14; y <= mapHeight - 15; y += 3)
+            {
+                for (int x = 14; x <= mapWidth - 15; x += 3)
+                {
+                    bool nearEdge = (x <= 26 || x >= mapWidth - 27 || y <= 26 || y >= mapHeight - 27);
+                    if (!nearEdge) continue;
+
+                    MAPTILE* ct = mapTile(x, y);
+                    if (!ct || terrainType(ct) == TER_CLIFFFACE || terrainType(ct) == TER_WATER) continue;
+
+                    int flatCount = 0;
+                    int minH = 999999, maxH = -999999;
+                    for (int dy = -10; dy <= 10; dy += 2)
+                    {
+                        for (int dx = -10; dx <= 10; dx += 2)
+                        {
+                            int tx = x + dx, ty = y + dy;
+                            if (tx < 6 || ty < 6 || tx >= mapWidth - 6 || ty >= mapHeight - 6) continue;
+                            MAPTILE* t = mapTile(tx, ty);
+                            if (!t || terrainType(t) == TER_CLIFFFACE || terrainType(t) == TER_WATER) continue;
+                            ++flatCount;
+                            if (std::abs(dx) <= 4 && std::abs(dy) <= 4)
+                            {
+                                int h = map_TileHeight(tx, ty);
+                                minH = std::min(minH, h);
+                                maxH = std::max(maxH, h);
+                            }
+                        }
+                    }
+                    int reliefPenalty = (minH <= maxH) ? (maxH - minH) : 100;
+                    int score = flatCount * 10 - reliefPenalty * 2;
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestLzX = x;
+                        bestLzY = y;
+                    }
+                }
+            }
+
+            lzX = bestLzX;
+            lzY = bestLzY;
+            usaBeachheadLzX = lzX;
+            usaBeachheadLzY = lzY;
+
+            // Spawn 3 visible starter OilResource geysers on natural flat ground near the player's edge LZ
+            FEATURE_STATS* oilStats = nullptr;
+            for (size_t fi = 0; fi < asFeatureStats.size(); ++fi)
+            {
+                if (asFeatureStats[fi].subType == FEAT_OIL_RESOURCE) { oilStats = &asFeatureStats[fi]; break; }
+            }
+            if (oilStats != nullptr)
+            {
+                int placedOils = 0;
+                for (int r = 6; r <= 22 && placedOils < 3; r += 2)
+                {
+                    for (int dy = -r; dy <= r && placedOils < 3; dy += 3)
+                    {
+                        for (int dx = -r; dx <= r && placedOils < 3; dx += 3)
+                        {
+                            if (std::abs(dx) < r - 1 && std::abs(dy) < r - 1) continue;
+                            int ox = lzX + dx, oy = lzY + dy;
+                            if (!isFlatCompoundSite(ox, oy, 1)) continue;
+                            int wx = world_coord(ox) + TILE_UNITS / 2;
+                            int wy = world_coord(oy) + TILE_UNITS / 2;
+                            if (!TileHasFeature(mapTile(ox, oy)) && !TileHasStructure(mapTile(ox, oy)))
+                            {
+                                FEATURE* oil = buildFeature(oilStats, wx, wy, false);
+                                if (oil != nullptr)
+                                {
+                                    oil->pos.z = map_Height(wx, wy);
+                                    ++placedOils;
+                                }
+                            }
+                        }
+                    }
+                }
+            }            for (STRUCTURE* psS : apsStructLists.at(0)) { if (psS && !psS->died) { psS->pos.x = world_coord(lzX) + TILE_UNITS / 2; psS->pos.y = world_coord(lzY) + TILE_UNITS / 2; psS->pos.z = map_Height(psS->pos.x, psS->pos.y); } }
+            for (DROID* psD : apsDroidLists.at(0)) { if (psD && !psD->died) { psD->pos.x = world_coord(lzX) + TILE_UNITS / 2; psD->pos.y = world_coord(lzY) + TILE_UNITS / 2; psD->pos.z = map_Height(psD->pos.x, psD->pos.y); } }
+
+            Position lzPos(world_coord(lzX) + TILE_UNITS / 2, world_coord(lzY) + TILE_UNITS / 2, 0);
+            std::vector<std::pair<int, int>> validBases;
+            for (const auto& vb : valleyBases)
+            {
+                int bx = vb.first, by = vb.second;
+                bool ok = isFlatCompoundSite(bx, by, 3) && fpathCheck(lzPos, Position(world_coord(bx) + TILE_UNITS / 2, world_coord(by) + TILE_UNITS / 2, 0), PROPULSION_TYPE_WHEELED);
+                if (!ok)
+                {
+                    for (int r = 1; r <= 20 && !ok; ++r)
+                    {
+                        for (int dy = -r; dy <= r && !ok; ++dy)
+                        {
+                            for (int dx = -r; dx <= r && !ok; ++dx)
+                            {
+                                int tx = bx + dx, ty = by + dy;
+                                if (isFlatCompoundSite(tx, ty, 3) && fpathCheck(lzPos, Position(world_coord(tx) + TILE_UNITS / 2, world_coord(ty) + TILE_UNITS / 2, 0), PROPULSION_TYPE_WHEELED))
+                                {
+                                    bx = tx; by = ty; ok = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (ok && std::hypot(bx - lzX, by - lzY) >= 42.0)
+                {
+                    validBases.push_back({ bx, by });
+                }
+            }
+            if (!validBases.empty())
+            {
+                valleyBases = std::move(validBases);
+                origP1X = valleyBases.front().first;
+                origP1Y = valleyBases.front().second;
+            }
+        }
+        else
+        {
+            FactionGenType mapGenFaction = isScav ? FactionGenType::SCAVGEN : FactionGenType::TECHGEN;
+            if (usaApplyTerritoryMapToLiveWorld(target.code, lzX, lzY, valleyBases, mapGenFaction))
+            {
+                usaBeachheadLzX = lzX; usaBeachheadLzY = lzY; sstrcpy(game.map, target.wzMap.c_str());
+                for (STRUCTURE* psS : apsStructLists.at(0)) { if (psS && !psS->died) { psS->pos.x = world_coord(lzX) + TILE_UNITS / 2; psS->pos.y = world_coord(lzY) + TILE_UNITS / 2; psS->pos.z = map_Height(psS->pos.x, psS->pos.y); } }
+                for (DROID* psD : apsDroidLists.at(0)) { if (psD && !psD->died) { psD->pos.x = world_coord(lzX) + TILE_UNITS / 2; psD->pos.y = world_coord(lzY) + TILE_UNITS / 2; psD->pos.z = map_Height(psD->pos.x, psD->pos.y); } }
+            }
+        }
         if (isScav)
         {
             STRUCTURE* sentinel = spawnNativeStruct("A0BaBaBunker", 4, 4, 1);
@@ -249,6 +383,36 @@ void usaApplyNativeBattleSetup()
             for (DROID* d : oldD) { if (d && !d->died) vanishDroid(d); }
             ScavGen::generateAll(lzX, lzY, valleyBases);
             if (sentinel && !sentinel->died) removeStruct(sentinel, true);
+
+            // Remove any scavenger structure/derrick spawned on a cliff or unreachable pocket
+            Position lzReachPos(world_coord(lzX) + TILE_UNITS / 2, world_coord(lzY) + TILE_UNITS / 2, 0);
+            std::vector<STRUCTURE*> badScavS;
+            for (STRUCTURE* s : apsStructLists.at(1))
+            {
+                if (!s || s->died) continue;
+                int sx = map_coord(s->pos.x), sy = map_coord(s->pos.y);
+                MAPTILE* mt = (sx >= 2 && sy >= 2 && sx < mapWidth - 2 && sy < mapHeight - 2) ? mapTile(sx, sy) : nullptr;
+                if (!mt || terrainType(mt) == TER_CLIFFFACE || terrainType(mt) == TER_WATER ||
+                    !fpathCheck(lzReachPos, Position(s->pos.x, s->pos.y, 0), PROPULSION_TYPE_WHEELED))
+                {
+                    badScavS.push_back(s);
+                }
+            }
+            for (STRUCTURE* s : badScavS) removeStruct(s, true);
+
+            std::vector<FEATURE*> badFeats;
+            for (FEATURE* f : apsFeatureList.at(0))
+            {
+                if (!f || f->died || !f->psStats || f->psStats->subType != FEAT_OIL_RESOURCE) continue;
+                int fx = map_coord(f->pos.x), fy = map_coord(f->pos.y);
+                MAPTILE* mt = (fx >= 2 && fy >= 2 && fx < mapWidth - 2 && fy < mapHeight - 2) ? mapTile(fx, fy) : nullptr;
+                if (!mt || terrainType(mt) == TER_CLIFFFACE ||
+                    !fpathCheck(lzReachPos, Position(f->pos.x, f->pos.y, 0), PROPULSION_TYPE_WHEELED))
+                {
+                    badFeats.push_back(f);
+                }
+            }
+            for (FEATURE* f : badFeats) removeFeature(f);
         }
         else
         {
@@ -281,10 +445,14 @@ void usaApplyNativeBattleSetup()
         for (STRUCTURE* s : p0S) { if (s && !s->died) removeStruct(s, true); }
         std::vector<DROID*> p0D(apsDroidLists.at(0).begin(), apsDroidLists.at(0).end());
         for (DROID* d : p0D) { if (d && !d->died) vanishDroid(d); }
+        int refX = target.savedEntities.front().x;
+        int refY = target.savedEntities.front().y;
         for (const auto& ent : target.savedEntities)
         {
-            if (ent.kind == "STRUCT") spawnNativeStruct(ent.id, ent.x, ent.y, 0);
-            else if (ent.kind == "DROID") spawnNativeDroid(ent.name, ent.body, ent.prop, ent.weapon, ent.x, ent.y, 0);
+            int tx = std::max(6, std::min(mapWidth - 7, usaBeachheadLzX + (ent.x - refX)));
+            int ty = std::max(6, std::min(mapHeight - 7, usaBeachheadLzY + (ent.y - refY)));
+            if (ent.kind == "STRUCT") spawnNativeStruct(ent.id, tx, ty, 0);
+            else if (ent.kind == "DROID") spawnNativeDroid(ent.name, ent.body, ent.prop, ent.weapon, tx, ty, 0);
         }
     }
     else if (camp.activeSessionIsBaseMode)

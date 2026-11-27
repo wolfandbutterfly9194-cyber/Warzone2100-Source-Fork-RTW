@@ -1,0 +1,24 @@
+﻿{
+    "high_ground_tiles":  [
+                              50,
+                              51,
+                              52,
+                              53
+                          ],
+    "high_ground_cutoff":  0.65,
+    "water_tile":  17,
+    "cliff_tiles":  [
+                        68,
+                        69,
+                        71,
+                        76,
+                        77,
+                        78
+                    ],
+    "ground_tiles":  [
+                         7,
+                         34,
+                         49
+                     ],
+    "cliff_threshold":  80
+}

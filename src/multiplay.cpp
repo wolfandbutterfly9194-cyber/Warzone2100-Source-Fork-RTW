@@ -951,7 +951,7 @@ bool canGiveOrdersFor(int player, int playerInQuestion)
 int scavengerSlot()
 {
 	// Scavengers used to always be in position 7, when scavengers were only supported in less than 8 player maps.
-	// Scavengers should be in position N in N-player maps, where N ≥ 8.
+	// Scavengers should be in position N in N-player maps, where N ??? 8.
 	return MAX(game.maxPlayers, 7);
 }
 
@@ -2132,7 +2132,7 @@ void printConsoleNameChange(const char *oldName, const char *newName)
 		return;
 	}
 	char msg[MAX_CONSOLE_STRING_LENGTH];
-	ssprintf(msg, "%s → %s", oldName, newName);
+	ssprintf(msg, "%s ??? %s", oldName, newName);
 	displayRoomSystemMessage(msg);
 }
 

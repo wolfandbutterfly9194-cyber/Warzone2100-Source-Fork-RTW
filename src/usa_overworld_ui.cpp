@@ -1,6 +1,9 @@
+#include "wzmapgen_ffi.h"
 extern bool bUsaSimulatorMode;
 #include <array>
 #include "usa_overworld_ui.h"
+#include "levels.h"
+extern LEVEL_LIST psLevels;
 #include "usa_campaign_state.h"
 #include "usa_battle_setup.h"
 #include "usa_metagame_bridge.h"
@@ -60,7 +63,7 @@ namespace
     void drawActionBtn(int x, int y, int w, int h, const std::string& label, PIELIGHT fill, PIELIGHT border)
     {
         drawPanelBox(x, y, w, h, fill, border);
-        iV_DrawText(label.c_str(), static_cast<float>(x + 10), static_cast<float>(y + (h / 2) + 4), font_regular);
+        iV_SetTextColour(WZCOL_WHITE); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(label.c_str(), static_cast<float>(x + 10), static_cast<float>(y + (h / 2) + 4), font_regular); }
     }
 
     void launchStateMission(int targetIdx, bool isBaseMode)
@@ -73,20 +76,118 @@ namespace
         camp.activeSessionIsDefense = false;
         camp.saveToPhysfs();
 
+        rebuildSearchPath(mod_multiplay, true);
+        SPinit(LEVEL_TYPE::SKIRMISH);
+
         const Territory& target = camp.states[targetIdx];
-        bool isScav = (!isBaseMode && target.owner == UsaFaction::SCAV_SYNDICATE);
+        bool isScav = (!isBaseMode && isUsaScavFaction(target.owner));
+
+        // Deterministic per-state seed so every US state generates its own unique wzmapeditor landscape
+        uint64_t stateSeed = 14695981039346656037ULL;
+        for (char c : target.code) { stateSeed = (stateSeed ^ static_cast<uint64_t>(c)) * 1099511628211ULL; }
+        stateSeed ^= static_cast<uint64_t>(targetIdx + 1) * 2654435761ULL;
+
+        // State-accurate biome & terrain profile
+        uint8_t tilesetId = 2; // Rockies default
+        uint8_t waterCount = 1;
+        float hVar = 0.72f;
+        float flatAmt = 0.30f;
+        float featDens = 0.35f;
+
+        const std::string& sc = target.code;
+        if (sc == "NY" || sc == "NJ" || sc == "IL" || sc == "MA" || sc == "PA" || sc == "OH" ||
+            sc == "MI" || sc == "CT" || sc == "RI" || sc == "MD" || sc == "DE" || sc == "IN")
+        {
+            tilesetId = 1; // Urban
+            waterCount = (sc == "MI" || sc == "NY" || sc == "NJ" || sc == "RI" || sc == "MD" || sc == "IL") ? 2 : 1;
+            hVar = 0.72f;
+            flatAmt = 0.28f;
+            featDens = 0.40f;
+        }
+        else if (sc == "AZ" || sc == "NV" || sc == "UT" || sc == "NM" || sc == "TX" || sc == "CA" ||
+                 sc == "OK" || sc == "KS" || sc == "NE" || sc == "SD" || sc == "ND" || sc == "IA" ||
+                 sc == "MO" || sc == "AR" || sc == "FL" || sc == "HI" || sc == "LA" || sc == "SC" ||
+                 sc == "GA" || sc == "AL" || sc == "MS")
+        {
+            tilesetId = 0; // Arizona
+            if (sc == "FL" || sc == "HI" || sc == "LA" || sc == "MS" || sc == "SC") { waterCount = 4; hVar = 0.50f; }
+            else if (sc == "KS" || sc == "NE" || sc == "OK" || sc == "IA" || sc == "ND") { waterCount = 1; waterCount = 2; hVar = 0.65f; flatAmt = 0.30f; }
+            else { waterCount = 1; waterCount = 2; hVar = 0.88f; flatAmt = 0.18f; }
+        }
+        else
+        {
+            tilesetId = 2; // Rockies / Alpine / Forest
+            waterCount = (sc == "MN" || sc == "WI" || sc == "WA" || sc == "ME" || sc == "AK") ? 3 : 2;
+            hVar = 0.96f;
+            flatAmt = 0.14f;
+            featDens = 0.45f;
+        }
+
+        WzMapGenParams genParams{};
+        genParams.seed = stateSeed;
+        genParams.width = 144;
+        genParams.height = 144;
+        genParams.players = 2;
+        genParams.tileset = tilesetId;
+        genParams.symmetry = 0; // Organic asymmetrical natural terrain
+        genParams.water_spawns = waterCount;
+        genParams.scavengers = isScav ? 1 : 0;
+        genParams.scavenger_bases = isScav ? 4 : 1;
+        genParams.height_levels = 5;
+        genParams.base_oil = 4;
+        genParams.extra_oil = 10;
+        genParams.trucks_per_player = 2;
+        genParams.feature_density = featDens;
+        genParams.height_variation = hVar;
+        genParams.flatness = flatAmt;
+
+        std::string genMapName = "USA_" + target.code + "_" + std::to_string(stateSeed & 0xFFFFu);
+        clearSpecialInMemoryMap();
+
+        uint8_t* memPtr = nullptr;
+        size_t memLen = 0;
+        LEVEL_DATASET* psLev = nullptr;
+        if (wz_generate_map_mem(genParams, genMapName.c_str(), &memPtr, &memLen) == 0 && memPtr != nullptr && memLen > 0)
+        {
+            std::vector<uint8_t> wzBytes(memPtr, memPtr + memLen);
+            wz_free_map_mem(memPtr, memLen);
+            if (setSpecialInMemoryMap(std::move(wzBytes)))
+            {
+                for (LEVEL_DATASET* lv : psLevels)
+                {
+                    if (lv && lv->realFileName != nullptr &&
+                        std::string(lv->realFileName).rfind("<in-memory>::mapArchive::", 0) == 0)
+                    {
+                        psLev = lv;
+                        break;
+                    }
+                }
+            }
+        }
+
+        std::string resolvedMap = psLev ? psLev->pName : genMapName;
+        if (camp.states[targetIdx].wzMap != resolvedMap)
+        {
+            camp.states[targetIdx].wzMap = resolvedMap;
+            camp.saveToPhysfs();
+        }
+
+        int maxP = (psLev && psLev->players >= 2 && psLev->players <= 8) ? psLev->players : 2;
         std::string enemyName = isBaseMode ? "Garrison Simulation" : getUsaFactionName(target.owner);
         int enemyCol = (target.owner == UsaFaction::NEW_PARADIGM) ? 1 : ((target.owner == UsaFaction::THE_COLLECTIVE) ? 5 : ((target.owner == UsaFaction::NEXUS_REMNANT) ? 6 : 7));
 
         std::ostringstream json;
         json << "{\n  \"challenge\": {\n"
              << "    \"name\": \"" << (isBaseMode ? "Base Ops: " : "Sector Assault: ") << target.name << "\",\n"
-             << "    \"map\": \"" << target.wzMap << "\",\n"
-             << "    \"maxPlayers\": 2,\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n"
+             << "    \"map\": \"" << resolvedMap << "\",\n"
+             << "    \"maxPlayers\": " << maxP << ",\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n"
              << "    \"bases\": 0,\n    \"powerLevel\": 1,\n    \"alliances\": 0,\n    \"techLevel\": 1,\n"
-             << "    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 },\n"
-             << "    \"player_1\": { \"name\": \"" << enemyName << "\", \"team\": 1, \"position\": 1, \"colour\": " << enemyCol << ", \"ai\": \"" << ((isBaseMode || isScav) ? "null" : "cobra.json") << "\" }\n"
-             << "  }\n}\n";
+             << "    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 }";
+        for (int pIdx = 1; pIdx < maxP; ++pIdx)
+        {
+            json << ",\n    \"player_" << pIdx << "\": { \"name\": \"" << enemyName << "\", \"team\": 1, \"position\": " << pIdx << ", \"colour\": " << enemyCol << ", \"ai\": \"" << ((isBaseMode || isScav) ? "null" : "cobra.json") << "\" }";
+        }
+        json << "\n  }\n}\n";
 
         PHYSFS_mkdir("tests");
         std::string jStr = json.str();
@@ -95,11 +196,10 @@ namespace
             PHYSFS_writeBytes(f, jStr.data(), jStr.size());
             PHYSFS_close(f);
         }
-
         std::ostringstream brief;
         brief << "{\n  \"stateName\": \"" << target.name << " (" << target.code << ")\",\n"
               << "  \"factionName\": \"" << enemyName << "\",\n"
-              << "  \"mapName\": \"" << target.wzMap << "\",\n"
+              << "  \"mapName\": \"" << resolvedMap << "\",\n"
               << "  \"mode\": \"" << (isBaseMode ? "base" : "battle") << "\",\n"
               << "  \"turn\": " << camp.turn << ",\n  \"power\": " << camp.power << "\n}\n";
         std::string bStr = brief.str();
@@ -113,10 +213,12 @@ namespace
         bUsaStripVanillaLobby = (USA_RESTORE_VANILLA_SKIRMISH == 0);
         bUsaSessionActive = true;
 
-        usaSetSkirmishTestName("usa");
-        challengeName = "usa";
+        usaSetSkirmishTestName("usa.json");
+        challengeName = "usa.json";
         setHostLaunch(HostLaunch::Skirmish);
-        SPinit(LEVEL_TYPE::SKIRMISH);
+        sstrcpy(game.map, resolvedMap.c_str());
+        game.hash = psLev ? psLev->realFileHash : levGetMapNameHash(game.map);
+        game.maxPlayers = maxP;
         bMultiPlayer = true;
         ingame.side = InGameSide::HOST_OR_SINGLEPLAYER;
         game.type = LEVEL_TYPE::SKIRMISH;
@@ -127,6 +229,37 @@ namespace
 void usaInitOverworldUi()
 {
     UsaCampaignState& camp = getUsaCampaignState();
+    std::vector<std::string> mapPool;
+    for (int cam = 1; cam <= 3; ++cam)
+    {
+        LEVEL_LIST lst = enumerateMultiMaps(cam, 0);
+        for (LEVEL_DATASET* lev : lst)
+        {
+            if (!lev || lev->pName.empty()) continue;
+            std::string nm = lev->pName;
+            if (nm.rfind("Tc-", 0) == 0) continue;
+            if (lev->players < 2 || lev->players > 8) continue;
+            if (std::find(mapPool.begin(), mapPool.end(), nm) == mapPool.end())
+                mapPool.push_back(nm);
+        }
+    }
+    std::sort(mapPool.begin(), mapPool.end());
+    if (!mapPool.empty())
+    {
+        bool changed = false;
+        for (size_t i = 0; i < camp.states.size(); ++i)
+        {
+            auto& st = camp.states[i];
+            if (st.wzMap.empty() || st.wzMap.rfind("Tc-", 0) == 0 || !levFindDataSet(st.wzMap.c_str()))
+            {
+                uint32_t h = 2166136261u;
+                for (char c : st.code) h = (h ^ uint32_t(c)) * 16777619u;
+                st.wzMap = mapPool[(i * 29u + (h % 97u)) % mapPool.size()];
+                changed = true;
+            }
+        }
+        if (changed) camp.saveToPhysfs();
+    }
     if (camp.selectedIndex < 0 || camp.selectedIndex >= static_cast<int>(camp.states.size()))
     {
         camp.selectedIndex = 2; // CA
@@ -134,7 +267,7 @@ void usaInitOverworldUi()
     if (!PHYSFS_exists("tests/usa.json"))
     {
         PHYSFS_mkdir("tests");
-        std::string defJson = "{\n  \"challenge\": {\n    \"name\": \"Sector Assault: Oregon\",\n    \"map\": \"Sk-Mountain\",\n    \"maxPlayers\": 2,\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n    \"bases\": 0,\n    \"powerLevel\": 1,\n    \"alliances\": 0,\n    \"techLevel\": 1,\n    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 },\n    \"player_1\": { \"name\": \"Western Scav Syndicate\", \"team\": 1, \"position\": 1, \"colour\": 7, \"ai\": \"null\" }\n  }\n}\n";
+        std::string defJson = "{\n  \"challenge\": {\n    \"name\": \"Sector Assault: Oregon\",\n    \"map\": \"Sk-ThePit\",\n    \"maxPlayers\": 2,\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n    \"bases\": 0,\n    \"powerLevel\": 1,\n    \"alliances\": 0,\n    \"techLevel\": 1,\n    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 },\n    \"player_1\": { \"name\": \"Western Scav Syndicate\", \"team\": 1, \"position\": 1, \"colour\": 7, \"ai\": \"null\" }\n  }\n}\n";
         if (PHYSFS_File* f = PHYSFS_openWrite("tests/usa.json"))
         {
             PHYSFS_writeBytes(f, defJson.data(), defJson.size());
@@ -440,12 +573,12 @@ namespace
 
     void drawWzPng(const char* imgName, int x, int y, int w, int h) { static bool a = false; if (!a) { a = true; PHYSFS_mount("C:/Games/warzone2100_source/data/base", nullptr, 1); PHYSFS_mount("../../data/base", nullptr, 1); PHYSFS_mount("../data/base", nullptr, 1); PHYSFS_mount("data/base", nullptr, 1); if (IntImages == nullptr) IntImages = iV_LoadImageFile("images/intfac.img"); } if (iV_GetImage(WzString::fromUtf8(imgName)) != nullptr) iV_DrawImage2(WzString::fromUtf8(imgName), static_cast<float>(x), static_cast<float>(y), static_cast<float>(w), static_cast<float>(h)); }
     void drawWzPlate(int x, int y, int w, int h, PIELIGHT fill, PIELIGHT border, bool ticks = true) { (void)fill; (void)border; pie_UniTransBoxFill(x, y, x + w, y + h, pal_RGBA(15, 22, 33, 246)); iV_Line(x, y, x + w, y, pal_RGBA(98, 124, 158, 235)); iV_Line(x, y, x, y + h, pal_RGBA(88, 112, 144, 225)); iV_Line(x, y + h, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Line(x + w, y, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Box(x + 1, y + 1, x + w - 1, y + h - 1, pal_RGBA(48, 64, 88, 255)); if (ticks) { PIELIGHT brk = pal_RGBA(130, 165, 205, 220); iV_Line(x + 2, y + 2, x + 12, y + 2, brk); iV_Line(x + 2, y + 2, x + 2, y + 12, brk); iV_Line(x + w - 12, y + 2, x + w - 2, y + 2, brk); iV_Line(x + w - 2, y + 2, x + w - 2, y + 12, brk); iV_Line(x + 2, y + h - 2, x + 12, y + h - 2, brk); iV_Line(x + 2, y + h - 12, x + 2, y + h - 2, brk); iV_Line(x + w - 12, y + h - 2, x + w - 2, y + h - 2, brk); iV_Line(x + w - 2, y + h - 12, x + w - 2, y + h - 2, brk); } }
-    void drawWzButton(int x, int y, int w, int h, const std::string& label, PIELIGHT fill, PIELIGHT accent, bool hovered = false) { (void)fill; (void)accent; PIELIGHT bg = hovered ? pal_RGBA(36, 54, 80, 250) : pal_RGBA(21, 31, 46, 246); PIELIGHT edge = hovered ? pal_RGBA(140, 175, 220, 255) : pal_RGBA(58, 76, 102, 255); pie_UniTransBoxFill(x, y, x + w, y + h, bg); iV_Line(x, y, x + w, y, hovered ? pal_RGBA(165, 198, 240, 255) : pal_RGBA(88, 112, 144, 220)); iV_Line(x, y, x, y + h, hovered ? pal_RGBA(150, 182, 225, 245) : pal_RGBA(78, 98, 128, 210)); iV_Line(x, y + h, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Line(x + w, y, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Box(x + 1, y + 1, x + w - 1, y + h - 1, edge); drawWzPng(hovered ? "image_indicator_dot_expand.png" : "image_indicator_dot.png", x + 10, y + (h / 2) - 7, 14, 14); iV_DrawText(label.c_str(), static_cast<float>(x + 32), static_cast<float>(y + (h / 2) + 4), font_regular); }
+    void drawWzButton(int x, int y, int w, int h, const std::string& label, PIELIGHT fill, PIELIGHT accent, bool hovered = false) { (void)fill; (void)accent; PIELIGHT bg = hovered ? pal_RGBA(36, 54, 80, 250) : pal_RGBA(21, 31, 46, 246); PIELIGHT edge = hovered ? pal_RGBA(140, 175, 220, 255) : pal_RGBA(58, 76, 102, 255); pie_UniTransBoxFill(x, y, x + w, y + h, bg); iV_Line(x, y, x + w, y, hovered ? pal_RGBA(165, 198, 240, 255) : pal_RGBA(88, 112, 144, 220)); iV_Line(x, y, x, y + h, hovered ? pal_RGBA(150, 182, 225, 245) : pal_RGBA(78, 98, 128, 210)); iV_Line(x, y + h, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Line(x + w, y, x + w, y + h, pal_RGBA(6, 9, 14, 255)); iV_Box(x + 1, y + 1, x + w - 1, y + h - 1, edge); drawWzPng(hovered ? "image_indicator_dot_expand.png" : "image_indicator_dot.png", x + 10, y + (h / 2) - 7, 14, 14); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(label.c_str(), static_cast<float>(x + 32), static_cast<float>(y + (h / 2) + 4), font_regular); } }
     std::vector<UsaVec2> shiftPoly(const std::vector<UsaVec2>& poly, float mapScaleY, float mapOffY) { std::vector<UsaVec2> out; out.reserve(poly.size()); for (const auto& pt : poly) out.push_back({ pt.x, pt.y + (mapOffY / mapScaleY) }); return out; }
     void drawUsaTerrainUnderMap(int mapX, int mapY, int mapW, int mapH, float sx, float mapScaleY, float mapOffY, const std::vector<Territory>& states) { pie_BoxFill(mapX + 2, mapY + 2, mapX + mapW - 2, mapY + mapH - 2, pal_RGBA(9, 17, 27, 255)); for (int gx = mapX + 44; gx < mapX + mapW - 4; gx += 44) iV_Line(gx, mapY + 3, gx, mapY + mapH - 3, pal_RGBA(16, 29, 44, 130)); for (int gy = mapY + 44; gy < mapY + mapH - 4; gy += 44) iV_Line(mapX + 3, gy, mapX + mapW - 3, gy, pal_RGBA(16, 29, 44, 130)); for (const auto& st : states) { PIELIGHT b = pal_RGBA(34, 52, 42, 255); const auto& c = st.code; if (c == "WA" || c == "OR" || c == "ID") b = pal_RGBA(26, 54, 42, 255); else if (c == "MT" || c == "WY" || c == "CO" || c == "UT") b = pal_RGBA(68, 64, 56, 255); else if (c == "NV" || c == "AZ" || c == "NM") b = pal_RGBA(82, 62, 44, 255); else if (c == "CA") b = pal_RGBA(64, 62, 46, 255); else if (c == "ND" || c == "SD" || c == "NE" || c == "KS" || c == "OK" || c == "TX") b = pal_RGBA(56, 62, 44, 255); else if (c == "MN" || c == "IA" || c == "MO" || c == "WI" || c == "IL" || c == "MI" || c == "IN" || c == "OH") b = pal_RGBA(34, 58, 42, 255); else if (c == "AR" || c == "LA" || c == "MS" || c == "AL" || c == "GA" || c == "FL" || c == "SC" || c == "NC" || c == "TN" || c == "KY") b = pal_RGBA(28, 56, 44, 255); fillUsaPolygon(shiftPoly(st.polygon, mapScaleY, mapOffY), sx, mapScaleY, b); } auto lineM = [&](float x0, float y0, float x1, float y1, PIELIGHT col) { iV_Line(static_cast<int>(x0 * sx), static_cast<int>(y0 * mapScaleY + mapOffY), static_cast<int>(x1 * sx), static_cast<int>(y1 * mapScaleY + mapOffY), col); }; lineM(225,118,252,195,pal_RGBA(116,120,126,155)); lineM(252,195,295,275,pal_RGBA(122,126,132,165)); lineM(295,275,288,365,pal_RGBA(116,120,126,155)); lineM(132,122,128,215,pal_RGBA(96,108,102,145)); lineM(128,215,162,315,pal_RGBA(104,102,94,145)); lineM(665,345,735,265,pal_RGBA(78,92,76,145)); lineM(735,265,815,175,pal_RGBA(78,92,76,145)); PIELIGHT rv = pal_RGBA(34,102,158,200); lineM(536,145,558,245,rv); lineM(558,245,572,345,rv); lineM(572,345,582,458,rv); lineM(340,148,465,225,rv); lineM(465,225,558,278,rv); lineM(695,235,572,305,rv); lineM(245,275,212,385,rv); lineM(315,345,425,488,rv); auto lake = [&](std::vector<UsaVec2> pts) { fillUsaPolygon(shiftPoly(pts, mapScaleY, mapOffY), sx, mapScaleY, pal_RGBA(16,48,78,245)); for (size_t i = 0; i < pts.size(); ++i) lineM(pts[i].x, pts[i].y, pts[(i+1)%pts.size()].x, pts[(i+1)%pts.size()].y, pal_RGBA(58,122,175,215)); }; lake({{545,136},{598,128},{612,142},{565,150}}); lake({{594,156},{612,156},{614,212},{596,212}}); lake({{618,154},{646,162},{642,196},{618,188}}); lake({{644,206},{684,196},{686,208},{646,216}}); lake({{688,184},{718,178},{720,188},{690,192}}); }
     void drawRetroOceanAndRadar(int mapX, int mapY, int mapW, int mapH, float sx, float sy) { uint64_t ms = SDL_GetTicks(); pie_BoxFill(mapX + 2, mapY + 2, mapX + mapW - 2, mapY + mapH - 2, pal_RGBA(7, 15, 25, 255)); for (int y = mapY + 6; y < mapY + mapH - 4; y += 6) { uint8_t a = ((y / 6) % 2 == 0) ? 55 : 22; iV_Line(mapX + 3, y, mapX + mapW - 3, y, pal_RGBA(14, 38, 62, a)); } for (int gx = mapX + 44; gx < mapX + mapW - 4; gx += 44) { iV_Line(gx, mapY + 3, gx, mapY + mapH - 3, pal_RGBA(22, 56, 86, 135)); iV_Line(gx, mapY + 3, gx, mapY + 8, pal_RGBA(70, 175, 225, 190)); } for (int gy = mapY + 44; gy < mapY + mapH - 4; gy += 44) { iV_Line(mapX + 3, gy, mapX + mapW - 3, gy, pal_RGBA(22, 56, 86, 135)); iV_Line(mapX + 3, gy, mapX + 8, gy, pal_RGBA(70, 175, 225, 190)); } auto sonarRing = [&](int cx, int cy, int baseR) { int r = baseR + static_cast<int>((ms / 38ULL) % 75ULL); uint8_t al = static_cast<uint8_t>(std::max(0, 135 - (r - baseR) * 2)); for (int s = 0; s < 36; ++s) { float a0 = s * 0.17453f, a1 = (s + 1) * 0.17453f; iV_Line(cx + static_cast<int>(std::cos(a0) * r), cy + static_cast<int>(std::sin(a0) * r), cx + static_cast<int>(std::cos(a1) * r), cy + static_cast<int>(std::sin(a1) * r), pal_RGBA(45, 185, 230, al)); } iV_Line(cx - 6, cy, cx + 6, cy, pal_RGBA(75, 210, 245, 185)); iV_Line(cx, cy - 6, cx, cy + 6, pal_RGBA(75, 210, 245, 185)); }; sonarRing(mapX + static_cast<int>(58 * sx), mapY + static_cast<int>(385 * sy), 18); sonarRing(mapX + static_cast<int>(805 * sx), mapY + static_cast<int>(395 * sy), 22); for (int w = 0; w < 9; ++w) { int wy = mapY + static_cast<int>((140 + w * 54) * sy); int shift = static_cast<int>((ms / 55ULL + w * 13ULL) % 28ULL); iV_Line(mapX + 14 + shift, wy, mapX + 46 + shift, wy, pal_RGBA(42, 145, 195, 140)); iV_Line(mapX + mapW - 58 + shift, wy + 12, mapX + mapW - 22 + shift, wy + 12, pal_RGBA(42, 145, 195, 140)); } }
     void drawFlushStateBorder(int x0, int y0, int x1, int y1, PIELIGHT sh, PIELIGHT ln) { PIELIGHT glow = pal_RGBA(ln.byte.r, ln.byte.g, ln.byte.b, 85); iV_Line(x0 - 1, y0, x1 - 1, y1, glow); iV_Line(x0 + 1, y0, x1 + 1, y1, glow); iV_Line(x0, y0 - 1, x1, y1 - 1, glow); iV_Line(x0, y0 + 1, x1, y1 + 1, glow); (void)sh; iV_Line(x0, y0, x1, y1, pal_RGBA(std::min(255, ln.byte.r + 55), std::min(255, ln.byte.g + 55), std::min(255, ln.byte.b + 55), 255)); }
-    void drawStateInitialBadge(const std::string& code, int cx, int cy, bool isSel, bool isHov) { int bx = cx - 12, by = cy - 7; pie_UniTransBoxFill(bx, by, bx + 24, by + 15, isSel ? pal_RGBA(36, 38, 32, 245) : (isHov ? pal_RGBA(22, 38, 58, 232) : pal_RGBA(10, 16, 25, 215))); iV_Box(bx, by, bx + 24, by + 15, isSel ? pal_RGBA(198, 182, 128, 255) : (isHov ? pal_RGBA(120, 175, 225, 235) : pal_RGBA(58, 78, 104, 200))); iV_DrawText(code.c_str(), static_cast<float>(bx + 4), static_cast<float>(by + 11), font_regular); }
+    void drawStateInitialBadge(const std::string& code, int cx, int cy, bool isSel, bool isHov) { int bx = cx - 12, by = cy - 7; pie_UniTransBoxFill(bx, by, bx + 24, by + 15, isSel ? pal_RGBA(36, 38, 32, 245) : (isHov ? pal_RGBA(22, 38, 58, 232) : pal_RGBA(10, 16, 25, 215))); iV_Box(bx, by, bx + 24, by + 15, isSel ? pal_RGBA(198, 182, 128, 255) : (isHov ? pal_RGBA(120, 175, 225, 235) : pal_RGBA(58, 78, 104, 200))); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(code.c_str(), static_cast<float>(bx + 4), static_cast<float>(by + 11), font_regular); } }
 }
 void renderUsaOverworldUi()
 {
@@ -460,14 +593,14 @@ void renderUsaOverworldUi()
         for (int gy = 0; gy < sh; gy += 48) iV_Line(0, gy, sw, gy, pal_RGBA(16, 26, 40, 140));
         drawWzPlate(static_cast<int>(270 * sx), static_cast<int>(110 * sy), static_cast<int>(820 * sx), static_cast<int>(555 * sy), pal_RGBA(15, 22, 33, 248), pal_RGBA(98, 124, 158, 255), true);
         drawWzPng("image_intel_campaign.png", static_cast<int>(296 * sx), static_cast<int>(132 * sy), 30, 30);
-        iV_DrawText("STRATEGIC COMMAND // FACTION INITIALIZATION (STARTING SECTOR: CALIFORNIA)", 338.0f * sx, 153.0f * sy, font_regular);
-        iV_DrawText("1. ENTER COMMAND FACTION NAME (TYPE ON KEYBOARD OR SELECT PRESET):", 310.0f * sx, 212.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("STRATEGIC COMMAND // FACTION INITIALIZATION (STARTING SECTOR: CALIFORNIA)", 338.0f * sx, 153.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("1. ENTER COMMAND FACTION NAME (TYPE ON KEYBOARD OR SELECT PRESET):", 310.0f * sx, 212.0f * sy, font_regular); }
         drawWzPlate(static_cast<int>(310 * sx), static_cast<int>(226 * sy), static_cast<int>(740 * sx), static_cast<int>(44 * sy), pal_RGBA(10, 16, 25, 255), pal_RGBA(120, 165, 215, 255), false);
         std::string typedStr = camp.playerFactionName + "_";
-        iV_DrawText(typedStr.c_str(), 328.0f * sx, 254.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(typedStr.c_str(), 328.0f * sx, 254.0f * sy, font_regular); }
         const char* presets[5] = { "The Project", "Iron Vanguard", "Pacific Union", "Liberty Command", "Solar Coalition" };
         for (int p = 0; p < 5; ++p) { int px = static_cast<int>((310 + p * 150) * sx), py = static_cast<int>(296 * sy); bool act = (camp.playerFactionName == presets[p]); drawWzButton(px, py, static_cast<int>(142 * sx), static_cast<int>(30 * sy), presets[p], pal_RGBA(21,31,46,246), pal_RGBA(88,112,144,220), act || hitRect(mx, my, px, py, static_cast<int>(142 * sx), static_cast<int>(30 * sy))); }
-        iV_DrawText("2. SELECT EXCLUSIVE FACTION COLOR (RESERVED ? AI OPPONENTS CANNOT USE THESE):", 310.0f * sx, 376.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("2. SELECT EXCLUSIVE FACTION COLOR (RESERVED ? AI OPPONENTS CANNOT USE THESE):", 310.0f * sx, 376.0f * sy, font_regular); }
         const char* colNames[8] = { "Cobalt Blue", "Emerald Cyan", "Crimson Red", "Royal Violet", "Arctic Gold", "Titanium Silver", "Deep Indigo", "Teal Horizon" };
         const uint8_t pCols[8][3] = { {44,84,136}, {32,108,96}, {136,46,52}, {92,56,128}, {148,122,42}, {102,112,126}, {52,58,124}, {36,96,118} };
         for (int c = 0; c < 8; ++c) { int cx = static_cast<int>((310 + (c % 4) * 188) * sx), cy = static_cast<int>((395 + (c / 4) * 52) * sy), cw = static_cast<int>(178 * sx), ch = static_cast<int>(42 * sy); bool selC = (camp.playerColorIndex == c); drawWzButton(cx, cy, cw, ch, colNames[c], pal_RGBA(21,31,46,246), pal_RGBA(88,112,144,220), selC || hitRect(mx, my, cx, cy, cw, ch)); pie_BoxFill(cx + cw - 26, cy + 11, cx + cw - 8, cy + 31, pal_RGBA(pCols[c][0], pCols[c][1], pCols[c][2], 255)); iV_Box(cx + cw - 26, cy + 11, cx + cw - 8, cy + 31, pal_RGBA(215, 230, 248, 255)); }
@@ -476,7 +609,7 @@ void renderUsaOverworldUi()
         pie_BoxFill(static_cast<int>(326 * sx), static_cast<int>(525 * sy), static_cast<int>(354 * sx), static_cast<int>(549 * sy), pal_RGBA(prev.r, prev.g, prev.b, 255));
         iV_Box(static_cast<int>(326 * sx), static_cast<int>(525 * sy), static_cast<int>(354 * sx), static_cast<int>(549 * sy), pal_RGBA(225, 240, 255, 255));
         std::string prevTxt = "MAP PREVIEW:  " + (camp.playerFactionName.empty() ? std::string("The Project") : camp.playerFactionName) + "   |   HQ: CALIFORNIA [CA]   |   VS. NEO PARADIGM [TX] & 12 SCAV WARLORD CLUSTERS";
-        iV_DrawText(prevTxt.c_str(), 368.0f * sx, 542.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(prevTxt.c_str(), 368.0f * sx, 542.0f * sy, font_regular); }
         int lBtnX = static_cast<int>(460 * sx), lBtnY = static_cast<int>(585 * sy), lBtnW = static_cast<int>(440 * sx), lBtnH = static_cast<int>(48 * sy);
         drawWzButton(lBtnX, lBtnY, lBtnW, lBtnH, "LAUNCH RECLAMATION CAMPAIGN", pal_RGBA(24, 52, 86, 255), pal_RGBA(140, 185, 235, 255), hitRect(mx, my, lBtnX, lBtnY, lBtnW, lBtnH));
         return;
@@ -493,7 +626,7 @@ void renderUsaOverworldUi()
                          "   |   POWER: " + std::to_string(camp.power) + " (+" + std::to_string(totalIncome) + "/T)" +
                          "   |   SECTORS: " + std::to_string(ownedCount) + "/" + std::to_string(camp.states.size());
     drawWzPng("image_intel_campaign.png", static_cast<int>(22 * sx), static_cast<int>(18 * sy), 28, 28);
-    iV_DrawText(header.c_str(), 58.0f * sx, 38.0f * sy, font_regular);
+    { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(header.c_str(), 58.0f * sx, 38.0f * sy, font_regular); }
 
     int sysBtnX = static_cast<int>(1175 * sx), sysBtnY = static_cast<int>(17 * sy), sysBtnW = static_cast<int>(160 * sx), sysBtnH = static_cast<int>(34 * sy);
     drawWzButton(sysBtnX, sysBtnY, sysBtnW, sysBtnH, "SYSTEM MENU",
@@ -510,8 +643,8 @@ void renderUsaOverworldUi()
     for (int i = 0; i < static_cast<int>(camp.states.size()); ++i) { if (i == camp.selectedIndex) continue; const Territory& st = camp.states[i]; bool isHov = usaPointInPolygon(hoverPt, st.polygon); UsaColor c = getUsaFactionColor(st.owner, isHov); PIELIGHT ln = pal_RGBA(std::min(255, c.r + (isHov ? 115 : 75)), std::min(255, c.g + (isHov ? 115 : 75)), std::min(255, c.b + (isHov ? 115 : 75)), 240); for (size_t p = 0; p < st.polygon.size(); ++p) { const auto& a = st.polygon[p]; const auto& b = st.polygon[(p + 1) % st.polygon.size()]; drawFlushStateBorder(static_cast<int>(std::lround(a.x * sx)), static_cast<int>(std::lround(a.y * mapScaleY + mapOffY)), static_cast<int>(std::lround(b.x * sx)), static_cast<int>(std::lround(b.y * mapScaleY + mapOffY)), pal_RGBA(8, 12, 18, 235), ln); } }
     if (camp.selectedIndex >= 0 && camp.selectedIndex < static_cast<int>(camp.states.size())) { const Territory& selSt = camp.states[camp.selectedIndex]; for (size_t p = 0; p < selSt.polygon.size(); ++p) { const auto& a = selSt.polygon[p]; const auto& b = selSt.polygon[(p + 1) % selSt.polygon.size()]; drawFlushStateBorder(static_cast<int>(std::lround(a.x * sx)), static_cast<int>(std::lround(a.y * mapScaleY + mapOffY)), static_cast<int>(std::lround(b.x * sx)), static_cast<int>(std::lround(b.y * mapScaleY + mapOffY)), pal_RGBA(12, 10, 4, 255), pal_RGBA(198, 182, 128, 255)); } }
     for (int i = 0; i < static_cast<int>(camp.states.size()); ++i) { const Territory& st = camp.states[i]; bool isSel = (i == camp.selectedIndex), isHov = usaPointInPolygon(hoverPt, st.polygon); int cx = static_cast<int>(std::lround((st.labelPos.x + 8.0f) * sx)), cy = static_cast<int>(std::lround((st.labelPos.y + 5.0f) * mapScaleY + mapOffY)); int ox = 0, oy = 0; if (st.code == "RI") { ox = 26; oy = 10; } else if (st.code == "CT") { ox = 24; oy = 22; } else if (st.code == "DE") { ox = 26; oy = 6; } else if (st.code == "NJ") { ox = 24; oy = -2; } else if (st.code == "MD") { ox = 22; oy = 18; } if (ox != 0 || oy != 0) { int lx = cx + static_cast<int>(ox * sx), ly = cy + static_cast<int>(oy * sy); iV_Line(cx, cy, lx, ly, pal_RGBA(165, 195, 230, 220)); drawStateInitialBadge(st.code, lx, ly, isSel, isHov); } else { drawStateInitialBadge(st.code, cx, cy, isSel, isHov); } }
-    uint64_t rMs = SDL_GetTicks(); int scanX = mapX + 4 + static_cast<int>((static_cast<float>(rMs % 4400ULL) / 4400.0f) * static_cast<float>(mapW - 8)); for (int b = 1; b <= 14; ++b) { int bx0 = std::max(mapX + 4, scanX - b * 5); int bx1 = bx0 + 5; if (bx1 > mapX + 4) pie_UniTransBoxFill(bx0, mapY + 4, bx1, mapY + mapH - 4, pal_RGBA(45, 215, 255, static_cast<uint8_t>(std::max(0, 62 - b * 4)))); } iV_Line(scanX, mapY + 4, scanX, mapY + mapH - 4, pal_RGBA(155, 248, 255, 235)); iV_DrawText("SAT-LINK // CONUS GRID 38N 97W", static_cast<float>(mapX + 14), static_cast<float>(mapY + 18), font_regular);
-    std::vector<UsaFaction> activeFactions = { UsaFaction::THE_PROJECT, UsaFaction::NEW_PARADIGM }; std::vector<int> factionCounts = { 0, 0 }; for (const auto& st : camp.states) { auto it = std::find(activeFactions.begin(), activeFactions.end(), st.owner); if (it == activeFactions.end()) { activeFactions.push_back(st.owner); factionCounts.push_back(1); } else { factionCounts[std::distance(activeFactions.begin(), it)]++; } } std::vector<size_t> visIdx; for (size_t f = 0; f < activeFactions.size(); ++f) { if (factionCounts[f] > 0 || activeFactions[f] == UsaFaction::THE_PROJECT || activeFactions[f] == UsaFaction::NEW_PARADIGM) visIdx.push_back(f); } int cols = 5, rows = std::max(1, (static_cast<int>(visIdx.size()) + cols - 1) / cols); int legH = rows * 18 + 8, legX = mapX + 10, legY = mapY + mapH - legH - 6, legW = mapW - 20; pie_UniTransBoxFill(legX, legY, legX + legW, legY + legH, pal_RGBA(10, 17, 27, 240)); iV_Box(legX, legY, legX + legW, legY + legH, pal_RGBA(56, 86, 122, 230)); int colW = (legW - 16) / cols; for (size_t idx = 0; idx < visIdx.size(); ++idx) { size_t f = visIdx[idx]; int r = static_cast<int>(idx) / cols, c = static_cast<int>(idx) % cols; int curX = legX + 10 + c * colW, curY = legY + 5 + r * 18; UsaColor fc = getUsaFactionColor(activeFactions[f], false); pie_BoxFill(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(fc.r, fc.g, fc.b, 255)); iV_Box(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(std::min(255, fc.r + 85), std::min(255, fc.g + 85), std::min(255, fc.b + 85), 255)); std::string entry = getUsaFactionName(activeFactions[f]) + " [" + std::to_string(factionCounts[f]) + "]"; iV_DrawText(entry.c_str(), static_cast<float>(curX + 16), static_cast<float>(curY + 11), font_regular); }
+    uint64_t rMs = SDL_GetTicks(); int scanX = mapX + 4 + static_cast<int>((static_cast<float>(rMs % 4400ULL) / 4400.0f) * static_cast<float>(mapW - 8)); for (int b = 1; b <= 14; ++b) { int bx0 = std::max(mapX + 4, scanX - b * 5); int bx1 = bx0 + 5; if (bx1 > mapX + 4) pie_UniTransBoxFill(bx0, mapY + 4, bx1, mapY + mapH - 4, pal_RGBA(45, 215, 255, static_cast<uint8_t>(std::max(0, 62 - b * 4)))); } iV_Line(scanX, mapY + 4, scanX, mapY + mapH - 4, pal_RGBA(155, 248, 255, 235)); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("SAT-LINK // CONUS GRID 38N 97W", static_cast<float>(mapX + 14), static_cast<float>(mapY + 18), font_regular); }
+    std::vector<UsaFaction> activeFactions = { UsaFaction::THE_PROJECT, UsaFaction::NEW_PARADIGM }; std::vector<int> factionCounts = { 0, 0 }; for (const auto& st : camp.states) { auto it = std::find(activeFactions.begin(), activeFactions.end(), st.owner); if (it == activeFactions.end()) { activeFactions.push_back(st.owner); factionCounts.push_back(1); } else { factionCounts[std::distance(activeFactions.begin(), it)]++; } } std::vector<size_t> visIdx; for (size_t f = 0; f < activeFactions.size(); ++f) { if (factionCounts[f] > 0 || activeFactions[f] == UsaFaction::THE_PROJECT || activeFactions[f] == UsaFaction::NEW_PARADIGM) visIdx.push_back(f); } int cols = 5, rows = std::max(1, (static_cast<int>(visIdx.size()) + cols - 1) / cols); int legH = rows * 18 + 8, legX = mapX + 10, legY = mapY + mapH - legH - 6, legW = mapW - 20; pie_UniTransBoxFill(legX, legY, legX + legW, legY + legH, pal_RGBA(10, 17, 27, 240)); iV_Box(legX, legY, legX + legW, legY + legH, pal_RGBA(56, 86, 122, 230)); int colW = (legW - 16) / cols; for (size_t idx = 0; idx < visIdx.size(); ++idx) { size_t f = visIdx[idx]; int r = static_cast<int>(idx) / cols, c = static_cast<int>(idx) % cols; int curX = legX + 10 + c * colW, curY = legY + 5 + r * 18; UsaColor fc = getUsaFactionColor(activeFactions[f], false); pie_BoxFill(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(fc.r, fc.g, fc.b, 255)); iV_Box(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(std::min(255, fc.r + 85), std::min(255, fc.g + 85), std::min(255, fc.b + 85), 255)); std::string entry = getUsaFactionName(activeFactions[f]) + " [" + std::to_string(factionCounts[f]) + "]"; { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(entry.c_str(), static_cast<float>(curX + 16), static_cast<float>(curY + 11), font_regular); } }
     const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(105 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
     std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "GENERAL" }};
     for (int tb = 0; tb < 4; ++tb)
@@ -531,10 +664,10 @@ void renderUsaOverworldUi()
     {
         const Territory& sel = camp.states[camp.selectedIndex];
         drawWzPlate(bx, static_cast<int>(122 * sy), bw, static_cast<int>(126 * sy), pal_RGBA(12, 18, 28, 250), pal_RGBA(50, 85, 125, 255), false);
-        iV_DrawText(("SECTOR: " + sel.name + " [" + sel.code + "]").c_str(), 934.0f * sx, 146.0f * sy, font_regular);
-        iV_DrawText(("FACTION: " + getUsaFactionName(sel.owner)).c_str(), 934.0f * sx, 172.0f * sy, font_regular);
-        iV_DrawText(("POWER YIELD: +" + std::to_string(sel.powerIncome) + " PWR / TURN").c_str(), 934.0f * sx, 198.0f * sy, font_regular);
-        iV_DrawText(("COMBAT ZONE: " + sel.wzMap + "  |  ASSETS: " + std::to_string(sel.savedEntities.size())).c_str(), 934.0f * sx, 224.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("SECTOR: " + sel.name + " [" + sel.code + "]").c_str(), 934.0f * sx, 146.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("FACTION: " + getUsaFactionName(sel.owner)).c_str(), 934.0f * sx, 172.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("POWER YIELD: +" + std::to_string(sel.powerIncome) + " PWR / TURN").c_str(), 934.0f * sx, 198.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("COMBAT ZONE: " + sel.wzMap + "  |  ASSETS: " + std::to_string(sel.savedEntities.size())).c_str(), 934.0f * sx, 224.0f * sy, font_regular); }
 
         bool owned = (sel.owner == UsaFaction::THE_PROJECT);
         int depY = static_cast<int>(265 * sy), depH = static_cast<int>(44 * sy);
@@ -545,24 +678,24 @@ void renderUsaOverworldUi()
         {
             int genSlots = camp.general.bodyId.empty() ? 0 : 1, usedSlots = genSlots; for (const auto& m : camp.invasionLoadout) usedSlots += m.count;
             std::string capHdr = "PRE-BATTLE DEPLOYMENT MANIFEST (" + std::to_string(usedSlots) + "/10 SLOTS)";
-            iV_DrawText(capHdr.c_str(), static_cast<float>(bx), static_cast<float>(332 * sy), font_regular);
-            iV_DrawText(genSlots > 0 ? "[1 SLOT] DRAGON GENERAL (AUTO-BOARDED)" : "[0 SLOTS] GENERAL UNBUILT (BUILD IN GENERAL TAB)", static_cast<float>(bx), static_cast<float>(350 * sy), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(capHdr.c_str(), static_cast<float>(bx), static_cast<float>(332 * sy), font_regular); }
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(genSlots > 0 ? "[1 SLOT] DRAGON GENERAL (AUTO-BOARDED)" : "[0 SLOTS] GENERAL UNBUILT (BUILD IN GENERAL TAB)", static_cast<float>(bx), static_cast<float>(350 * sy), font_regular); }
             for (int s = 0; s < std::min<int>(5, static_cast<int>(camp.squad.size())); ++s)
             {
                 int ry = static_cast<int>((360 + s * 34) * sy); const auto& bp = camp.squad[s];
                 int curIn = 0; for (const auto& m : camp.invasionLoadout) if (m.name == bp.name && m.bodyId == bp.bodyId && m.weaponId == bp.weaponId) curIn = m.count;
                 drawWzPlate(bx, ry, bw - static_cast<int>(84 * sx), static_cast<int>(28 * sy), pal_RGBA(14,20,30,240), pal_RGBA(52,72,98,220), false);
                 std::string rowTxt = bp.name + "  [DEPLOY: " + std::to_string(curIn) + "]";
-                iV_DrawText(rowTxt.c_str(), static_cast<float>(bx + 8), static_cast<float>(ry + 18), font_regular);
+                { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(rowTxt.c_str(), static_cast<float>(bx + 8), static_cast<float>(ry + 18), font_regular); }
                 drawWzButton(bx + bw - static_cast<int>(78 * sx), ry, static_cast<int>(34 * sx), static_cast<int>(28 * sy), "-", pal_RGBA(22,32,48,245), pal_RGBA(95,130,175,255), hitRect(mx, my, bx + bw - static_cast<int>(78 * sx), ry, static_cast<int>(34 * sx), static_cast<int>(28 * sy)));
                 drawWzButton(bx + bw - static_cast<int>(38 * sx), ry, static_cast<int>(34 * sx), static_cast<int>(28 * sy), "+", pal_RGBA(22,32,48,245), pal_RGBA(95,130,175,255), hitRect(mx, my, bx + bw - static_cast<int>(38 * sx), ry, static_cast<int>(34 * sx), static_cast<int>(28 * sy)));
             }
-            iV_DrawText("DROP: 10-CAP TRANSPORT | 4:00 PREP | 5 WAVES | FACTORY RAIDS", static_cast<float>(bx), static_cast<float>(550 * sy), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("DROP: 10-CAP TRANSPORT | 4:00 PREP | 5 WAVES | FACTORY RAIDS", static_cast<float>(bx), static_cast<float>(550 * sy), font_regular); }
         }
     }
     else if (activeRightTab == 1)
     {
-        iV_DrawText("STRATEGIC RESEARCH MODULES:", 926.0f * sx, 134.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("STRATEGIC RESEARCH MODULES:", 926.0f * sx, 134.0f * sy, font_regular); }
         for (int t = 0; t < static_cast<int>(camp.techs.size()); ++t)
         {
             const TechUpgrade& tech = camp.techs[t];
@@ -574,7 +707,7 @@ void renderUsaOverworldUi()
     }
     else if (activeRightTab == 2)
     {
-        iV_DrawText("EXPEDITIONARY UNIT BLUEPRINT:", 926.0f * sx, 138.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("EXPEDITIONARY UNIT BLUEPRINT:", 926.0f * sx, 138.0f * sy, font_regular); }
         const auto& curB = camp.bodies[selBodyIdx]; const auto& curP = camp.props[selPropIdx]; const auto& curW = camp.weapons[selWeapIdx];
         int unitCost = curB.cost + curP.cost + curW.cost, bh = static_cast<int>(32 * sy);
         drawWzButton(bx, static_cast<int>(158 * sy), bw, bh, "<  CHASSIS: " + curB.name + "  >", pal_RGBA(24, 34, 48, 255), pal_RGBA(85, 140, 195, 255), !systemMenuOpen && hitRect(mx, my, bx, static_cast<int>(158 * sy), bw, bh));
@@ -582,17 +715,17 @@ void renderUsaOverworldUi()
         drawWzButton(bx, static_cast<int>(238 * sy), bw, bh, "<  TURRET:  " + curW.name + "  >", pal_RGBA(24, 34, 48, 255), pal_RGBA(85, 140, 195, 255), !systemMenuOpen && hitRect(mx, my, bx, static_cast<int>(238 * sy), bw, bh));
         drawWzButton(bx, static_cast<int>(290 * sy), bw, static_cast<int>(38 * sy), "+ ASSEMBLE DIVISION UNIT (" + std::to_string(unitCost) + " PWR)",
                      pal_RGBA(26, 82, 136, 255), pal_RGBA(110, 195, 255, 255), !systemMenuOpen && hitRect(mx, my, bx, static_cast<int>(290 * sy), bw, static_cast<int>(38 * sy)));
-        iV_DrawText("ACTIVE EXPEDITIONARY ROSTER:", 926.0f * sx, 362.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("ACTIVE EXPEDITIONARY ROSTER:", 926.0f * sx, 362.0f * sy, font_regular); }
         for (size_t i = 0; i < std::min<size_t>(9, camp.squad.size()); ++i)
-            iV_DrawText(("[" + std::to_string(camp.squad[i].count) + "x] " + camp.squad[i].name).c_str(), 928.0f * sx, (390.0f + i * 26.0f) * sy, font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("[" + std::to_string(camp.squad[i].count) + "x] " + camp.squad[i].name).c_str(), 928.0f * sx, (390.0f + i * 26.0f) * sy, font_regular); }
     }
     else if (activeRightTab == 3)
     {
         drawWzPlate(bx, static_cast<int>(120 * sy), bw, static_cast<int>(124 * sy), pal_RGBA(12, 18, 28, 250), pal_RGBA(245, 195, 75, 255), false);
-        iV_DrawText("UNIT: DRAGON COMMAND GENERAL [BUILTIN HQ]", 934.0f * sx, 142.0f * sy, font_regular);
-        iV_DrawText(("HULL: " + camp.general.bodyId + "  |  DRIVE: " + camp.general.propId).c_str(), 934.0f * sx, 166.0f * sy, font_regular);
-        iV_DrawText(("SLOT 1: " + camp.general.weapon1Id + "  |  SLOT 2: " + camp.general.weapon2Id).c_str(), 934.0f * sx, 190.0f * sy, font_regular);
-        iV_DrawText("COMMAND CORE: Built-In (0 Turret Slots Used)", 934.0f * sx, 214.0f * sy, font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("UNIT: DRAGON COMMAND GENERAL [BUILTIN HQ]", 934.0f * sx, 142.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("HULL: " + camp.general.bodyId + "  |  DRIVE: " + camp.general.propId).c_str(), 934.0f * sx, 166.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("SLOT 1: " + camp.general.weapon1Id + "  |  SLOT 2: " + camp.general.weapon2Id).c_str(), 934.0f * sx, 190.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("COMMAND CORE: Built-In (0 Turret Slots Used)", 934.0f * sx, 214.0f * sy, font_regular); }
 
         drawWzButton(bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy), "OPEN GENERAL DESIGN BAY (CUSTOMIZE)",
                      pal_RGBA(32, 76, 132, 255), pal_RGBA(125, 210, 255, 255), !systemMenuOpen && !generalDesignBayOpen && hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)));
@@ -619,7 +752,7 @@ void renderUsaOverworldUi()
 
     // Bottom Telemetry Ticker
     drawWzPlate(static_cast<int>(15 * sx), static_cast<int>(730 * sy), static_cast<int>(1330 * sx), static_cast<int>(36 * sy), pal_RGBA(12, 18, 28, 255), pal_RGBA(55, 95, 140, 255), false);
-    iV_DrawText(("SYS // " + overworldStatus).c_str(), 28.0f * sx, 753.0f * sy, font_regular);
+    { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("SYS // " + overworldStatus).c_str(), 28.0f * sx, 753.0f * sy, font_regular); }
 
     // Modal System Menu Overlay (Save, Load, Audio/GFX Options, New Campaign, Quit, Resume)
     if (generalDesignBayOpen)
@@ -631,12 +764,12 @@ void renderUsaOverworldUi()
         drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(10, 20, 42, 252), pal_RGBA(64, 145, 230, 255), true);
         drawWzPlate(dx0 + 6, dy0 + 6, dw - 12, static_cast<int>(34 * sy), pal_RGBA(16, 36, 74, 255), pal_RGBA(85, 170, 250, 255), false);
         drawWzPng("image_design_down.png", dx0 + 12, dy0 + 8, 28, 28);
-        iV_DrawText("UNIT DESIGN // DRAGON COMMAND GENERAL (BUILT-IN COMMAND BRAIN)", static_cast<float>(dx0 + 46), static_cast<float>(dy0 + 28), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("UNIT DESIGN // DRAGON COMMAND GENERAL (BUILT-IN COMMAND BRAIN)", static_cast<float>(dx0 + 46), static_cast<float>(dy0 + 28), font_regular); }
 
         // Top-Right [X] Close Button
         int closeX = dx0 + dw - static_cast<int>(44 * sx), closeY = dy0 + 6, closeW = static_cast<int>(38 * sx), closeH = static_cast<int>(34 * sy);
         drawWzPlate(closeX, closeY, closeW, closeH, pal_RGBA(120, 32, 32, 255), pal_RGBA(255, 115, 105, 255), false);
-        iV_DrawText("X", static_cast<float>(closeX + 14), static_cast<float>(closeY + 22), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("X", static_cast<float>(closeX + 14), static_cast<float>(closeY + 22), font_regular); }
 
         // 4 Native Warzone 2100 Design Category Buttons (BODY, DRIVE, TURRET 1, TURRET 2)
         const int catX = dx0 + static_cast<int>(20 * sx), catY = dy0 + static_cast<int>(52 * sy);
@@ -653,7 +786,7 @@ void renderUsaOverworldUi()
                 active ? pal_RGBA(28, 78, 148, 255) : (hov ? pal_RGBA(20, 44, 84, 255) : pal_RGBA(14, 26, 52, 255)),
                 active ? pal_RGBA(145, 225, 255, 255) : pal_RGBA(55, 110, 175, 255), false);
             drawWzPng(active ? catPngDown[c] : catPngUp[c], tx + 6, catY + 4, 30, 30);
-            iV_DrawText(catLabels[c], static_cast<float>(tx + 42), static_cast<float>(catY + (catH / 2) + 4), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(catLabels[c], static_cast<float>(tx + 42), static_cast<float>(catY + (catH / 2) + 4), font_regular); }
         }
 
         const std::vector<GeneralPartOption>* activeList = &camp.general.bodyOptions;
@@ -678,9 +811,9 @@ void renderUsaOverworldUi()
             drawWzPng(cardPng, cardX + 10, cardY + 11, 32, 32);
             if (selected) drawWzPng("image_des_hilight.png", cardX + 4, cardY + 4, cardW - 8, cardH - 8);
 
-            iV_DrawText(item.name.c_str(), static_cast<float>(cardX + static_cast<int>(58 * sx)), static_cast<float>(cardY + 22), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(item.name.c_str(), static_cast<float>(cardX + static_cast<int>(58 * sx)), static_cast<float>(cardY + 22), font_regular); }
             std::string subLine = "RATING: " + std::to_string(item.statBonus) + "%   |   ID: " + item.id;
-            iV_DrawText(subLine.c_str(), static_cast<float>(cardX + static_cast<int>(58 * sx)), static_cast<float>(cardY + 42), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(subLine.c_str(), static_cast<float>(cardX + static_cast<int>(58 * sx)), static_cast<float>(cardY + 42), font_regular); }
         }
         const int rx = dx0 + static_cast<int>(466 * sx), rw = static_cast<int>(432 * sx);
         const int prevY = dy0 + static_cast<int>(52 * sy), prevH = static_cast<int>(215 * sy);
@@ -715,7 +848,7 @@ void renderUsaOverworldUi()
         drawBox3D( 12, -15,  23, 66, -11, 27, pal_RGBA(255, 175, 120, 255));
         drawBox3D( 12,  11,  23, 66,  15, 27, pal_RGBA(255, 175, 120, 255));
         drawBox3D(-38, -10,  18, -22, 10, 36, pal_RGBA(255, 225, 95, 255));
-        iV_DrawText("DRAGON TWIN-TURRET TURNTABLE  [CMD BRAIN BUILT-IN]", static_cast<float>(rx + 12), static_cast<float>(prevY + 20), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("DRAGON TWIN-TURRET TURNTABLE  [CMD BRAIN BUILT-IN]", static_cast<float>(rx + 12), static_cast<float>(prevY + 20), font_regular); }
 
         auto findStat = [](const std::string& id, const std::vector<GeneralPartOption>& opts) -> int {
             for (const auto& o : opts) if (o.id == id) return o.statBonus;
@@ -730,7 +863,7 @@ void renderUsaOverworldUi()
         drawWzPlate(rx, statY, rw, statH, pal_RGBA(12, 24, 48, 255), pal_RGBA(58, 125, 205, 255), false);
 
         auto drawWzSegmentedBar = [&](int rowY, const char* lbl, int pct, PIELIGHT litCol) {
-            iV_DrawText(lbl, static_cast<float>(rx + 14), static_cast<float>(rowY + 13), font_regular);
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(lbl, static_cast<float>(rx + 14), static_cast<float>(rowY + 13), font_regular); }
             int segX0 = rx + static_cast<int>(138 * sx);
             int totalSegs = 20, segW = static_cast<int>(11 * sx), segGap = static_cast<int>(2 * sx);
             int litCount = std::max(1, std::min(totalSegs, (pct * totalSegs) / 100));
@@ -758,12 +891,12 @@ void renderUsaOverworldUi()
 
         drawWzPlate(rx, btnY, btnW, btnH, pal_RGBA(22, 82, 56, 255), pal_RGBA(95, 235, 160, 255), false);
         drawWzPng("image_des_save.png", rx + 10, btnY + 8, 28, 28);
-        iV_DrawText("SAVE DESIGN", static_cast<float>(rx + 46), static_cast<float>(btnY + 26), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("SAVE DESIGN", static_cast<float>(rx + 46), static_cast<float>(btnY + 26), font_regular); }
 
         int exX = rx + btnW + static_cast<int>(12 * sx);
         drawWzPlate(exX, btnY, btnW, btnH, pal_RGBA(115, 36, 32, 255), pal_RGBA(245, 115, 105, 255), false);
         drawWzPng(hovExit ? "image_des_deleteh.png" : "image_des_delete.png", exX + 10, btnY + 8, 28, 28);
-        iV_DrawText("CLOSE BAY", static_cast<float>(exX + 46), static_cast<float>(btnY + 26), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("CLOSE BAY", static_cast<float>(exX + 46), static_cast<float>(btnY + 26), font_regular); }
     }
 
     if (systemMenuOpen)
@@ -774,7 +907,7 @@ void renderUsaOverworldUi()
         const int mbw = mw - static_cast<int>(40 * sx), mbx = mx0 + static_cast<int>(20 * sx), mbh = static_cast<int>(40 * sy);
 
         drawWzPlate(mx0, my0, mw, mh, pal_RGBA(14, 22, 34, 255), pal_RGBA(110, 195, 255, 255), true);
-        iV_DrawText("WARZONE 2020 // SYSTEM COMMAND MENU", static_cast<float>(mbx), static_cast<float>(my0 + 30), font_regular);
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("WARZONE 2020 // SYSTEM COMMAND MENU", static_cast<float>(mbx), static_cast<float>(my0 + 30), font_regular); }
 
         drawWzButton(mbx, static_cast<int>(220 * sy), mbw, mbh, "SAVE CAMPAIGN", pal_RGBA(26, 68, 122, 255), pal_RGBA(115, 185, 255, 255), hitRect(mx, my, mbx, static_cast<int>(220 * sy), mbw, mbh));
         drawWzButton(mbx, static_cast<int>(270 * sy), mbw, mbh, "LOAD CAMPAIGN", pal_RGBA(26, 68, 122, 255), pal_RGBA(115, 185, 255, 255), hitRect(mx, my, mbx, static_cast<int>(270 * sy), mbw, mbh));
@@ -784,3 +917,11 @@ void renderUsaOverworldUi()
         drawWzButton(mbx, static_cast<int>(480 * sy), mbw, mbh, "RESUME COMMAND", pal_RGBA(24, 88, 58, 255), pal_RGBA(95, 225, 155, 255), hitRect(mx, my, mbx, static_cast<int>(480 * sy), mbw, mbh));
     }
 }
+
+
+
+
+
+
+
+

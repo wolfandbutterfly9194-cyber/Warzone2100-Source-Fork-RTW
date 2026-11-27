@@ -1151,7 +1151,7 @@ static bool afterMapLoad()
 			mapTile(x, y)->waterLevel = mapTile(x, y)->height - world_coord(1) / 3;
 		}
 	}
-	generateRiverbed();
+	if (strncmp(getLevelName(), "Tc-", 3) == 0) { for (int wy = 0; wy < mapHeight; ++wy) for (int wx = 0; wx < mapWidth; ++wx) mapTile(wx, wy)->waterLevel = 72; } else { generateRiverbed(); }
 
 	/* set up the scroll mins and maxs - set values to valid ones for any new map */
 	scrollMinX = scrollMinY = 0;
@@ -1478,20 +1478,20 @@ bool map_Intersect(int *Cx, int *Cy, int *Vx, int *Vy, int *Sx, int *Sy)
 	return false;
 }
 
-// Rotate vector clockwise by quadrant*90° around (TILE_UNITS/2, TILE_UNITS/2). (Considering x to be to the right, and y down.)
+// Rotate vector clockwise by quadrant*90?? around (TILE_UNITS/2, TILE_UNITS/2). (Considering x to be to the right, and y down.)
 static Vector3i rotateWorldQuadrant(Vector3i v, int quadrant)
 {
 	switch (quadrant & 3)
 	{
 	default:  // Can't get here.
-	case 0: return v;                                                 break;  // 0°.
-	case 1: return Vector3i(TILE_UNITS - v.y,              v.x, v.z); break;  // 90° clockwise.
-	case 2: return Vector3i(TILE_UNITS - v.x, TILE_UNITS - v.y, v.z); break;  // 180°.
-	case 3: return Vector3i(v.y, TILE_UNITS - v.x, v.z); break;               // 90° anticlockwise.
+	case 0: return v;                                                 break;  // 0??.
+	case 1: return Vector3i(TILE_UNITS - v.y,              v.x, v.z); break;  // 90?? clockwise.
+	case 2: return Vector3i(TILE_UNITS - v.x, TILE_UNITS - v.y, v.z); break;  // 180??.
+	case 3: return Vector3i(v.y, TILE_UNITS - v.x, v.z); break;               // 90?? anticlockwise.
 	}
 }
 
-// Returns (0, 0) rotated clockwise quadrant*90° around (½, ½). (Considering x to be to the right, and y down.)
+// Returns (0, 0) rotated clockwise quadrant*90?? around (??, ??). (Considering x to be to the right, and y down.)
 static Vector2i quadrantCorner(int quadrant)
 {
 	int dx[4] = {0, 1, 1, 0};
@@ -1499,7 +1499,7 @@ static Vector2i quadrantCorner(int quadrant)
 	return Vector2i(dx[quadrant & 3], dy[quadrant & 3]);
 }
 
-// Returns (0, -1) rotated clockwise quadrant*90° around (0, 0). (Considering x to be to the right, and y down.)
+// Returns (0, -1) rotated clockwise quadrant*90?? around (0, 0). (Considering x to be to the right, and y down.)
 static Vector2i quadrantDelta(int quadrant)
 {
 	int dx[4] = {0,  1, 0, -1};
@@ -1521,7 +1521,7 @@ unsigned map_LineIntersect(Vector3i src, Vector3i dst, unsigned tMax)
 	src -= Vector3i(world_coord(tile), 0);
 	dst -= Vector3i(world_coord(tile), 0);
 	//            +0+
-	// quadrant = 3×1
+	// quadrant = 3??1
 	//            +2+
 	int quadrant = ((src.x < src.y) * 3) ^ (TILE_UNITS - src.x < src.y);
 	src = rotateWorldQuadrant(src, -quadrant);

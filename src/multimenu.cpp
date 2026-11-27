@@ -1113,7 +1113,7 @@ private:
 					}
 					else
 					{
-						sstrcpy(lastString, "∞");
+						sstrcpy(lastString, "???");
 					}
 				}
 			}
@@ -1216,7 +1216,7 @@ public:
 			unsigned yPos = q * 12;
 			bool isTotal = q != 0;
 
-			char const *srText[2] = {_("Sent/Received per sec —"), _("Total Sent/Received —")};
+			char const *srText[2] = {_("Sent/Received per sec ???"), _("Total Sent/Received ???")};
 			ssprintf(str, "%s", srText[q]);
 			iV_DrawText(str, x0 + xPos, y0 + height() + yPos, font_small);
 			xPos += iV_GetTextWidth(str, font_small) + 20;

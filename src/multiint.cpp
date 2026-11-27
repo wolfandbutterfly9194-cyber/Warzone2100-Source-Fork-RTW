@@ -1,4 +1,4 @@
-extern bool bUsaSimulatorMode;
+﻿extern bool bUsaSimulatorMode;
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -100,6 +100,7 @@ extern bool bUsaSimulatorMode;
 
 #include "multiplay.h"
 #include "multiint.h"
+static bool bUsaBriefDeployNow = false;
 #include "multijoin.h"
 #include "multistat.h"
 #include "multirecv.h"
@@ -522,7 +523,7 @@ void loadMultiScripts()
 		loadExtra = true;
 	}
 
-	if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-Rush"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_CLOSED; NetPlay.players[p].difficulty = AIDifficulty::DISABLED; } } else if (bUsaStripVanillaLobby) { for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = 0; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
+	if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-HighGround"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } else if (bUsaStripVanillaLobby) { if (PHYSFS_exists("tests/usa_briefing.json")) { if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) { PHYSFS_sint64 bl = PHYSFS_fileLength(bf); if (bl > 0) { std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs[0], bl); size_t mp = bs.find("\"mapName\""); if (mp != std::string::npos) { size_t q1 = bs.find('"', bs.find(':', mp) + 1); size_t q2 = (q1 != std::string::npos) ? bs.find('"', q1 + 1) : std::string::npos; if (q1 != std::string::npos && q2 != std::string::npos) { std::string mn = bs.substr(q1 + 1, q2 - q1 - 1); if (!mn.empty()) sstrcpy(game.map, mn.c_str()); if (!levFindDataSet(game.map)) { extern LEVEL_LIST psLevels; std::vector<std::string> wzMapPool; for (LEVEL_DATASET* lv : psLevels) { if (lv && !lv->pName.empty() && lv->players >= 2 && lv->players <= 8 && lv->pName.rfind("Tc-", 0) != 0 && (lv->type == LEVEL_TYPE::SKIRMISH || lv->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH4)) wzMapPool.push_back(lv->pName); } std::sort(wzMapPool.begin(), wzMapPool.end()); wzMapPool.erase(std::unique(wzMapPool.begin(), wzMapPool.end()), wzMapPool.end()); if (!wzMapPool.empty()) { uint32_t h = 2166136261u; for (char c : bs) h = (h ^ uint32_t(c)) * 16777619u; sstrcpy(game.map, wzMapPool[h % wzMapPool.size()].c_str()); } } if (LEVEL_DATASET* foundLv = levFindDataSet(game.map)) { game.hash = foundLv->realFileHash; game.maxPlayers = std::max(2, std::min(8, int(foundLv->players))); } } } } PHYSFS_close(bf); } } for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
 	{
 		ininame = "tests/" + WzString::fromUtf8(wz_skirmish_test());
 		path = "tests/";
@@ -4846,8 +4847,10 @@ bool blindModeFromStr(const WzString& str, BLIND_MODE& mode_output)
 	return false;
 }
 
-static bool loadMapChallengeSettings(WzConfig& ini)
+extern bool bUsaSessionActive;
+static bool loadMapChallengeSettings(WzConfig &ini)
 {
+    if (bUsaSessionActive || bUsaStripVanillaLobby) return true;
 	ini.beginGroup("locked"); // GUI lockdown
 	{
 		locked.power = ini.value("power", challengeActive).toBool();
@@ -5185,7 +5188,33 @@ static void resetPlayerConfiguration(const bool bShouldResetLocal = false)
 static bool loadMapChallengeAndPlayerSettings(bool forceLoadPlayers = false)
 {
 	char aFileName[256];
-	LEVEL_DATASET* psLevel = levFindDataSet(game.map, &game.hash);
+        LEVEL_DATASET* psLevel = levFindDataSet(game.map, &game.hash);
+        if (!psLevel) {
+            extern LEVEL_LIST psLevels;
+            std::vector<std::string> prePool;
+            for (LEVEL_DATASET* lv : psLevels) {
+                if (lv && !lv->pName.empty() && lv->game >= 0 && lv->players >= 2 && lv->players <= 8 &&
+                    lv->pName.rfind("Tc-", 0) != 0 && lv->pName.rfind("CAM_", 0) != 0 &&
+                    (lv->type == LEVEL_TYPE::SKIRMISH || lv->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH4))
+                    prePool.push_back(lv->pName);
+            }
+            std::sort(prePool.begin(), prePool.end());
+            prePool.erase(std::unique(prePool.begin(), prePool.end()), prePool.end());
+            if (!prePool.empty()) {
+                uint32_t h = 2166136261u;
+                if (PHYSFS_exists("tests/usa_briefing.json")) {
+                    if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) {
+                        PHYSFS_sint64 bl = PHYSFS_fileLength(bf);
+                        if (bl > 0) { std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs, bl); for (char c : bs) h = (h ^ uint32_t(c)) * 16777619u; }
+                        PHYSFS_close(bf);
+                    }
+                }
+                sstrcpy(game.map, prePool[h % prePool.size()].c_str());
+                game.hash.setZero();
+                psLevel = levFindDataSet(game.map, &game.hash);
+                if (psLevel) game.maxPlayers = std::max(2, std::min(8, int(psLevel->players)));
+            }
+        }
 
 	ASSERT_OR_RETURN(false, psLevel, "No level found for %s", game.map);
 	ASSERT_OR_RETURN(false, psLevel->game >= 0 && psLevel->game < LEVEL_MAXFILES, "Invalid psLevel->game: %" PRIi16 " - may be a corrupt level load (%s; hash: %s)", psLevel->game, game.map, game.hash.toString().c_str());
@@ -5195,7 +5224,7 @@ static bool loadMapChallengeAndPlayerSettings(bool forceLoadPlayers = false)
 
 	WzString ininame = challengeActive ? sRequestResult : aFileName;
 	bool warnIfMissing = false;
-	if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-Rush"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_CLOSED; NetPlay.players[p].difficulty = AIDifficulty::DISABLED; } } else if (bUsaStripVanillaLobby) { for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = 0; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
+	if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-HighGround"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } else if (bUsaStripVanillaLobby) { if (PHYSFS_exists("tests/usa_briefing.json")) { if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) { PHYSFS_sint64 bl = PHYSFS_fileLength(bf); if (bl > 0) { std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs[0], bl); size_t mp = bs.find("\"mapName\""); if (mp != std::string::npos) { size_t q1 = bs.find('"', bs.find(':', mp) + 1); size_t q2 = (q1 != std::string::npos) ? bs.find('"', q1 + 1) : std::string::npos; if (q1 != std::string::npos && q2 != std::string::npos) { std::string mn = bs.substr(q1 + 1, q2 - q1 - 1); if (!mn.empty()) sstrcpy(game.map, mn.c_str()); if (!levFindDataSet(game.map)) { extern LEVEL_LIST psLevels; std::vector<std::string> wzMapPool; for (LEVEL_DATASET* lv : psLevels) { if (lv && !lv->pName.empty() && lv->players >= 2 && lv->players <= 8 && lv->pName.rfind("Tc-", 0) != 0 && (lv->type == LEVEL_TYPE::SKIRMISH || lv->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH4)) wzMapPool.push_back(lv->pName); } std::sort(wzMapPool.begin(), wzMapPool.end()); wzMapPool.erase(std::unique(wzMapPool.begin(), wzMapPool.end()), wzMapPool.end()); if (!wzMapPool.empty()) { uint32_t h = 2166136261u; for (char c : bs) h = (h ^ uint32_t(c)) * 16777619u; sstrcpy(game.map, wzMapPool[h % wzMapPool.size()].c_str()); } } if (LEVEL_DATASET* foundLv = levFindDataSet(game.map)) { game.hash = foundLv->realFileHash; game.maxPlayers = std::max(2, std::min(8, int(foundLv->players))); } } } } PHYSFS_close(bf); } } for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
 	{
 		ininame = "tests/" + WzString::fromUtf8(wz_skirmish_test());
 		warnIfMissing = true;
@@ -5291,7 +5320,7 @@ void multiLobbyRandomizeOptions()
 	// Structure limits are simply 0 or max, only for NO_TANK, NO_CYBORG, NO_VTOL, NO_UPLINK, NO_LASSAT.
 	if (!bLimiterLoaded || !asStructureStats)
 	{
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 		if (resLoad("wrf/limiter_data.wrf", 503))
 		{
 			bLimiterLoaded = true;
@@ -5556,7 +5585,7 @@ void startMultiplayerGame()
 	bMultiPlayer = true;
 	bMultiMessages = true;
 	NETsetPlayerConnectionStatus(CONNECTIONSTATUS_NORMAL, NET_ALL_PLAYERS);  // reset disconnect conditions
-	initLoadingScreen(true);
+	initLoadingScreen(false);
 	if (NetPlay.isHost)
 	{
 		// This sets the limits to whatever the defaults are for the limiter screen
@@ -6479,7 +6508,7 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
 			}
 
 			addPlayerBox(true);				// update the player box.
-			loadMapPreview(false);
+			if (!bUsaStripVanillaLobby) { loadMapPreview(false); }
 			updateGameOptions();
 		}
 	}
@@ -6574,7 +6603,7 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
 						game.maxPlayers = mapData->players;
 						game.isMapMod = CheckForMod(mapData->realFileName);
 						game.isRandom = CheckForRandom(mapData->realFileName, mapData->apDataFiles[0].c_str());
-						loadMapPreview(false);
+						if (!bUsaStripVanillaLobby) { loadMapPreview(false); }
 
 						/* Change game info to match the previous selection if hover preview was displayed */
 						sstrcpy(game.map, oldGameMap);
@@ -6607,7 +6636,7 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
 					uint8_t oldMaxPlayers = game.maxPlayers;
 					updateMapSettings(mapData);
 
-					loadMapPreview(false);
+					if (!bUsaStripVanillaLobby) { loadMapPreview(false); }
 					loadMapChallengeAndPlayerSettings();
 					debug(LOG_INFO, "Switching map: %s (builtin: %d)", (!mapData->pName.empty()) ? mapData->pName.c_str() : "n/a", (int)builtInMap);
 
@@ -6639,7 +6668,7 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
 				}
 				break;
 			default:
-				loadMapPreview(false);  // Restore the preview of the old map.
+				if (!bUsaStripVanillaLobby) { loadMapPreview(false); }  // Restore the preview of the old map.
 				break;
 			}
 			if (!isHoverPreview)
@@ -6663,7 +6692,7 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
 		}
 		else
 		{
-			WidgetTriggers const &triggers = widgRunScreen(psWScreen);
+			WidgetTriggers const &triggers = bUsaStripVanillaLobby ? WidgetTriggers() : widgRunScreen(psWScreen);
 			unsigned id = triggers.empty() ? 0 : triggers.front().widget->id; // Just use first click here, since the next click could be on another menu.
 
 			if (!triggers.empty() && (!multiplayIsStartingGame() || id == CON_CANCEL))
@@ -6686,7 +6715,43 @@ TITLECODE WzMultiplayerOptionsTitleUI::run()
                 pie_UniTransBoxFill(bx, by, bx + bw, by + bh, pal_RGBA(14, 22, 34, 250));
                 iV_Box(bx, by, bx + bw, by + bh, pal_RGBA(80, 145, 220, 255));
                 iV_Box(bx + 6, by + 6, bx + bw - 6, by + bh - 6, pal_RGBA(45, 85, 135, 220));
-                iV_DrawText("TACTICAL INTELLIGENCE BRIEFING // ORBITAL RECON INTERCEPT", static_cast<float>(bx + 28), static_cast<float>(by + 44), font_regular);
+                std::string bState = "TARGET SECTOR", bFac = "HOSTILE GARRISON", bMap = std::string(game.map);
+                if (PHYSFS_exists("tests/usa_briefing.json")) {
+                    if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) {
+                        PHYSFS_sint64 bl = PHYSFS_fileLength(bf);
+                        if (bl > 0) {
+                            std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs[0], bl);
+                            auto ext = [&](const std::string& k) -> std::string { size_t p = bs.find("\"" + k + "\""); if (p == std::string::npos) return ""; size_t q1 = bs.find('"', bs.find(':', p) + 1); size_t q2 = (q1 != std::string::npos) ? bs.find('"', q1 + 1) : std::string::npos; return (q1 != std::string::npos && q2 != std::string::npos) ? bs.substr(q1 + 1, q2 - q1 - 1) : ""; };
+                            std::string s1 = ext("stateName"), s2 = ext("factionName"), s3 = ext("mapName");
+                            if (!s1.empty()) bState = s1; if (!s2.empty()) bFac = s2; if (!s3.empty()) bMap = s3;
+                        }
+                        PHYSFS_close(bf);
+                    }
+                }
+                int mx = mouseX(), my = mouseY();
+                bool lmbDown = mouseDown(MOUSE_LMB), lmbClick = mousePressed(MOUSE_LMB) || mouseReleased(MOUSE_LMB);
+                int dX = bx + 60, dY = by + bh - 62, dW = 320, dH = 42;
+                bool dHov = (mx >= dX && mx <= dX + dW && my >= dY && my <= dY + dH);
+                int dOff = (dHov && lmbDown) ? 2 : 0;
+                pie_UniTransBoxFill(dX + dOff, dY + dOff, dX + dW + dOff, dY + dH + dOff, dHov ? pal_RGBA(36, 156, 96, 255) : pal_RGBA(24, 108, 68, 255));
+                iV_Box(dX + dOff, dY + dOff, dX + dW + dOff, dY + dH + dOff, pal_RGBA(120, 255, 185, 255));
+                iV_SetTextColour(WZCOL_WHITE);
+                iV_DrawText("[ DEPLOY INVASION FORCE ]", static_cast<float>(dX + 46 + dOff), static_cast<float>(dY + 26 + dOff), font_medium);
+
+                int cX = bx + bw - 380, cY = by + bh - 62, cW = 320, cH = 42;
+                bool cHov = (mx >= cX && mx <= cX + cW && my >= cY && my <= cY + cH);
+                int cOff = (cHov && lmbDown) ? 2 : 0;
+                pie_UniTransBoxFill(cX + cOff, cY + cOff, cX + cW + cOff, cY + cH + cOff, cHov ? pal_RGBA(165, 48, 48, 255) : pal_RGBA(115, 32, 32, 255));
+                iV_Box(cX + cOff, cY + cOff, cX + cW + cOff, cY + cH + cOff, pal_RGBA(255, 125, 125, 255));
+                iV_SetTextColour(WZCOL_WHITE);
+                iV_DrawText("[ RETURN TO USA MAP ]", static_cast<float>(cX + 62 + cOff), static_cast<float>(cY + 26 + cOff), font_medium);
+
+                if ((dHov && lmbClick) || keyPressed(KEY_RETURN) || keyPressed(KEY_SPACE)) { bUsaBriefDeployNow = true; if (!NetPlay.isHost) { startHost(); } if (!bMap.empty()) { sstrcpy(game.map, bMap.c_str()); } NetPlay.players[selectedPlayer].ready = true; for (unsigned p = 1; p < game.maxPlayers; ++p) { NetPlay.players[p].ready = true; } startMultiplayerGame(); return TITLECODE_CONTINUE; }
+                else if ((cHov && lmbClick) || keyPressed(KEY_ESC)) { bUsaBriefDeployNow = false; bUsaPrebattle = true; processMultiopWidgets(CON_CANCEL); return TITLECODE_CONTINUE; }
+
+                iV_SetTextColour(pal_RGBA(110, 220, 255, 255));
+                iV_DrawText(("TACTICAL BRIEFING // " + bState + " (" + bMap + ")").c_str(), static_cast<float>(bx + 28), static_cast<float>(by + 44), font_regular);
+                iV_SetTextColour(WZCOL_WHITE);
                 iV_DrawText("ALERT: ENEMY RADAR HAS DETECTED OUR INBOUND TRANSPORT SIGNATURE.", static_cast<float>(bx + 28), static_cast<float>(by + 92), font_regular);
                 iV_DrawText("OPFOR GARRISONS ARE ON HIGH ALERT AND REINFORCING OIL NODES.", static_cast<float>(bx + 28), static_cast<float>(by + 126), font_regular);
                 iV_DrawText("MISSION DIRECTIVE:", static_cast<float>(bx + 28), static_cast<float>(by + 178), font_regular);
@@ -6922,7 +6987,7 @@ void WzMultiplayerOptionsTitleUI::start()
 		}
 	}
 
-	loadMapPreview(false);
+	if (!bUsaStripVanillaLobby) { loadMapPreview(false); }
 
 	const bool hostOrSingle = ingame.side == InGameSide::HOST_OR_SINGLEPLAYER;
 	/* Re-entering or entering without a challenge */
@@ -6956,7 +7021,7 @@ void WzMultiplayerOptionsTitleUI::start()
 		updateGameOptions();
 	}
 
-	if (autogame_enabled() || getHostLaunch() == HostLaunch::Autohost || bUsaStripVanillaLobby)
+	if (autogame_enabled() || getHostLaunch() == HostLaunch::Autohost || (bUsaStripVanillaLobby && bUsaBriefDeployNow))
 
 	{
 		if (!ingame.localJoiningInProgress)
@@ -6967,8 +7032,8 @@ void WzMultiplayerOptionsTitleUI::start()
 		{
 			sendReadyRequest(selectedPlayer, true);
 		}
-                if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-Rush"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_CLOSED; NetPlay.players[p].difficulty = AIDifficulty::DISABLED; } } else if (bUsaSimulatorMode) { for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_CLOSED; NetPlay.players[p].difficulty = AIDifficulty::DISABLED; } } else if (bUsaStripVanillaLobby) { for (unsigned p = 1; p < game.maxPlayers; ++p) { NetPlay.players[p].ai = 0; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } }
-		if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-Rush"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_CLOSED; NetPlay.players[p].difficulty = AIDifficulty::DISABLED; } } else if (bUsaStripVanillaLobby) { for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = 0; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
+                if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-HighGround"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } else if (bUsaSimulatorMode) { for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } else if (bUsaStripVanillaLobby) { if (PHYSFS_exists("tests/usa_briefing.json")) { if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) { PHYSFS_sint64 bl = PHYSFS_fileLength(bf); if (bl > 0) { std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs[0], bl); size_t mp = bs.find("\"mapName\""); if (mp != std::string::npos) { size_t q1 = bs.find('"', bs.find(':', mp) + 1); size_t q2 = (q1 != std::string::npos) ? bs.find('"', q1 + 1) : std::string::npos; if (q1 != std::string::npos && q2 != std::string::npos) { std::string mn = bs.substr(q1 + 1, q2 - q1 - 1); if (!mn.empty()) sstrcpy(game.map, mn.c_str()); if (!levFindDataSet(game.map)) { extern LEVEL_LIST psLevels; std::vector<std::string> wzMapPool; for (LEVEL_DATASET* lv : psLevels) { if (lv && !lv->pName.empty() && lv->players >= 2 && lv->players <= 8 && lv->pName.rfind("Tc-", 0) != 0 && (lv->type == LEVEL_TYPE::SKIRMISH || lv->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH4)) wzMapPool.push_back(lv->pName); } std::sort(wzMapPool.begin(), wzMapPool.end()); wzMapPool.erase(std::unique(wzMapPool.begin(), wzMapPool.end()), wzMapPool.end()); if (!wzMapPool.empty()) { uint32_t h = 2166136261u; for (char c : bs) h = (h ^ uint32_t(c)) * 16777619u; sstrcpy(game.map, wzMapPool[h % wzMapPool.size()].c_str()); } } if (LEVEL_DATASET* foundLv = levFindDataSet(game.map)) { game.hash = foundLv->realFileHash; game.maxPlayers = std::max(2, std::min(8, int(foundLv->players))); } } } } PHYSFS_close(bf); } } for (unsigned p = 1; p < game.maxPlayers; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } }
+		if (bUsaSimulatorMode) { sstrcpy(game.map, "Sk-HighGround"); game.maxPlayers = 2; game.base = CAMP_CLEAN; game.scavengers = false; for (unsigned p = 1; p < MAX_PLAYERS; ++p) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } else if (bUsaStripVanillaLobby) { if (PHYSFS_exists("tests/usa_briefing.json")) { if (PHYSFS_File* bf = PHYSFS_openRead("tests/usa_briefing.json")) { PHYSFS_sint64 bl = PHYSFS_fileLength(bf); if (bl > 0) { std::string bs(size_t(bl), 0); PHYSFS_readBytes(bf, &bs[0], bl); size_t mp = bs.find("\"mapName\""); if (mp != std::string::npos) { size_t q1 = bs.find('"', bs.find(':', mp) + 1); size_t q2 = (q1 != std::string::npos) ? bs.find('"', q1 + 1) : std::string::npos; if (q1 != std::string::npos && q2 != std::string::npos) { std::string mn = bs.substr(q1 + 1, q2 - q1 - 1); if (!mn.empty()) sstrcpy(game.map, mn.c_str()); if (!levFindDataSet(game.map)) { extern LEVEL_LIST psLevels; std::vector<std::string> wzMapPool; for (LEVEL_DATASET* lv : psLevels) { if (lv && !lv->pName.empty() && lv->players >= 2 && lv->players <= 8 && lv->pName.rfind("Tc-", 0) != 0 && (lv->type == LEVEL_TYPE::SKIRMISH || lv->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lv->type == LEVEL_TYPE::MULTI_SKIRMISH4)) wzMapPool.push_back(lv->pName); } std::sort(wzMapPool.begin(), wzMapPool.end()); wzMapPool.erase(std::unique(wzMapPool.begin(), wzMapPool.end()), wzMapPool.end()); if (!wzMapPool.empty()) { uint32_t h = 2166136261u; for (char c : bs) h = (h ^ uint32_t(c)) * 16777619u; sstrcpy(game.map, wzMapPool[h % wzMapPool.size()].c_str()); } } if (LEVEL_DATASET* foundLv = levFindDataSet(game.map)) { game.hash = foundLv->realFileHash; game.maxPlayers = std::max(2, std::min(8, int(foundLv->players))); } } } } PHYSFS_close(bf); } } for (unsigned p = 1; p < game.maxPlayers; ++p) { if (NetPlay.players[p].difficulty == AIDifficulty::DISABLED) { NetPlay.players[p].ai = AI_OPEN; NetPlay.players[p].difficulty = AIDifficulty::MEDIUM; } } } if (getHostLaunch() == HostLaunch::Skirmish)
 		{
 			startMultiplayerGame();
 			// reset flag in case people dropped/quit on join screen
@@ -8167,4 +8232,5 @@ bool WZGameReplayOptionsHandler::restoreOptions(const nlohmann::json& object, Em
 
 	return true;
 }
+
 

@@ -737,7 +737,7 @@ static void startTitleLoop(bool onInitialStartup = false)
 
 	if (!onInitialStartup)
 	{
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 	}
 	if (!frontendInitialise("wrf/frontend.wrf"))
 	{
@@ -799,7 +799,7 @@ static bool startGameLoop()
 	}
 
 	SetGameMode(GS_NORMAL);
-	initLoadingScreen(true);
+	initLoadingScreen(false);
 
 	ActivityManager::instance().startingGame();
 
@@ -924,7 +924,7 @@ static void stopGameLoop()
 	if (gameLoopStatus != GAMECODE_NEWLEVEL)
 	{
 		clearBlueprints();
-		initLoadingScreen(true); // returning to f.e. do a loader.render not active
+		initLoadingScreen(false); // returning to f.e. do a loader.render not active
 		if (gameLoopStatus != GAMECODE_LOADGAME)
 		{
 			game.modHashes.clear(); // must clear this before calling levReleaseAll so that when search paths are reloaded we don't reload mods downloaded for the last game (or loaded for the last replay)
@@ -975,7 +975,7 @@ static bool initSaveGameLoad()
 {
 	// NOTE: always setGameMode correctly before *any* loading routines!
 	SetGameMode(GS_NORMAL);
-	initLoadingScreen(true);
+	initLoadingScreen(false);
 
 	// load up a save game
 	if (!loadGameInit(GameLoadDetails::makeUserSaveGameLoad(saveGameName)))
@@ -1066,15 +1066,15 @@ static void runGameLoop()
 		break;
 	case GAMECODE_QUITGAME:
 		debug(LOG_MAIN, "GAMECODE_QUITGAME");
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 		break;
 	case GAMECODE_LOADGAME:
 		debug(LOG_MAIN, "GAMECODE_LOADGAME");
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 		break;
 	case GAMECODE_NEWLEVEL:
 		debug(LOG_MAIN, "GAMECODE_NEWLEVEL");
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 		break;
 	// Never thrown:
 	case GAMECODE_FASTEXIT:
@@ -1147,13 +1147,13 @@ static void runTitleLoop()
 	case TITLECODE_SAVEGAMELOAD:
 		{
 			debug(LOG_MAIN, "TITLECODE_SAVEGAMELOAD");
-			initLoadingScreen(true);
+			initLoadingScreen(false);
 			queuedTilecodeChange = TITLECODE_SAVEGAMELOAD;
 			break;
 		}
 	case TITLECODE_STARTGAME:
 		debug(LOG_MAIN, "TITLECODE_STARTGAME");
-		initLoadingScreen(true);
+		initLoadingScreen(false);
 		queuedTilecodeChange = TITLECODE_STARTGAME;
 		break;
 	case TITLECODE_SHOWINTRO:

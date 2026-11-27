@@ -1107,7 +1107,7 @@ void usaLaunchSimulatorArena()
     if (PHYSFS_File* bf = PHYSFS_openWrite("tests/usa_briefing.json")) { PHYSFS_writeBytes(bf, bStr.data(), bStr.size()); PHYSFS_close(bf); }
     usaSetSkirmishTestName("usa.json"); challengeName = "usa.json";
     setHostLaunch(HostLaunch::Skirmish); SPinit(LEVEL_TYPE::SKIRMISH);
-    sstrcpy(game.map, "Sk-Rush"); game.maxPlayers = 2; game.base = CAMP_CLEAN;
+    sstrcpy(game.map, "Sk-HighGround"); game.maxPlayers = 2; game.base = CAMP_CLEAN;
     bMultiPlayer = true; ingame.side = InGameSide::HOST_OR_SINGLEPLAYER; game.type = LEVEL_TYPE::SKIRMISH;
     changeTitleMode(TITLE); changeTitleUI(std::make_shared<WzMultiplayerOptionsTitleUI>(wzTitleUICurrent));
 }

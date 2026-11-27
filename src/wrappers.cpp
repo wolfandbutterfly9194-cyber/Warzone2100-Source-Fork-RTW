@@ -341,7 +341,7 @@ void wzemscripten_display_web_loading_indicator(int x)
 void initLoadingScreen(bool drawbdrop)
 {
 	pie_ScreenFrameRenderBegin(); // start a frame *if one isn't yet started*
-	setupLoadingScreen();
+	if (!drawbdrop) { screen_StopBackDrop(); } setupLoadingScreen();
 	wzShowMouse(false);
 	pie_SetFogStatus(false);
 

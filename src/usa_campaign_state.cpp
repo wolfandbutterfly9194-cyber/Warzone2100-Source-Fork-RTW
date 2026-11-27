@@ -9,11 +9,11 @@ namespace
     using Faction = UsaFaction;
 std::vector<Territory> buildContinentalUSA() {
     return {
-        { "WA", "Washington",     Faction::SCAV_SYNDICATE, 150, "Sk-Rush",
+        { "WA", "Washington",     Faction::SCAV_SYNDICATE, 150, "Sk-HighGround",
           { {105,105},{195,105},{195,165},{115,165},{100,135} }, {145,132}, { "OR","ID" } },
-        { "OR", "Oregon",         Faction::SCAV_SYNDICATE, 140, "Sk-Mountain",
+        { "OR", "Oregon",         Faction::SCAV_SYNDICATE, 140, "Sk-HighGround",
           { {115,165},{195,165},{195,235},{150,235},{95,235} }, {140,196}, { "WA","ID","NV","CA" } },
-        { "CA", "California",     Faction::THE_PROJECT,    260, "Sk-Startup",
+        { "CA", "California",     Faction::THE_PROJECT,    260, "Sk-HighGround",
           { {95,235},{150,235},{150,300},{195,375},{180,415},{130,390},{100,310} }, {128,322}, { "OR","NV","AZ" } },
         { "NV", "Nevada",         Faction::THE_PROJECT,    130, "Sk-SandCastles",
           { {150,235},{195,235},{215,235},{215,335},{195,375},{150,300} }, {176,282}, { "OR","ID","UT","AZ","CA" } },
@@ -21,7 +21,7 @@ std::vector<Territory> buildContinentalUSA() {
           { {195,105},{225,105},{235,180},{265,180},{265,235},{215,235},{195,235},{195,165} }, {218,195}, { "WA","OR","NV","UT","WY","MT" } },
         { "MT", "Montana",        Faction::SCAV_SYNDICATE, 140, "Sk-HighGround",
           { {225,105},{365,105},{365,165},{365,180},{265,180},{235,180} }, {290,138}, { "ID","WY","ND","SD" } },
-        { "WY", "Wyoming",        Faction::NEW_PARADIGM,   120, "Sk-BeggarsKanyon",
+        { "WY", "Wyoming",        Faction::NEW_PARADIGM,   120, "Sk-HighGround",
           { {265,180},{365,180},{365,225},{365,250},{280,250},{265,250},{265,235} }, {308,210}, { "MT","ID","UT","CO","NE","SD" } },
         { "UT", "Utah",           Faction::NEW_PARADIGM,   135, "Sk-Valley",
           { {215,235},{265,235},{265,250},{280,250},{280,335},{215,335} }, {240,285}, { "ID","WY","CO","AZ","NV" } },
@@ -35,11 +35,11 @@ std::vector<Territory> buildContinentalUSA() {
           { {365,105},{465,105},{465,165},{365,165} }, {408,130}, { "MT","SD","MN" } },
         { "SD", "South Dakota",   Faction::THE_COLLECTIVE, 125, "Sk-RollingHills",
           { {365,165},{465,165},{465,205},{465,225},{365,225},{365,180} }, {408,190}, { "ND","MT","WY","NE","IA","MN" } },
-        { "NE", "Nebraska",       Faction::THE_COLLECTIVE, 140, "Sk-BeggarsKanyon",
+        { "NE", "Nebraska",       Faction::THE_COLLECTIVE, 140, "Sk-HighGround",
           { {365,225},{465,225},{475,225},{485,270},{485,280},{380,280},{380,250},{365,250} }, {418,248}, { "SD","WY","CO","KS","MO","IA" } },
         { "KS", "Kansas",         Faction::THE_COLLECTIVE, 150, "Sk-Clover",
           { {380,280},{485,280},{495,280},{495,335},{380,335} }, {430,305}, { "NE","CO","OK","MO" } },
-        { "OK", "Oklahoma",       Faction::NEW_PARADIGM,   155, "Sk-BeggarsKanyon",
+        { "OK", "Oklahoma",       Faction::NEW_PARADIGM,   155, "Sk-HighGround",
           { {365,335},{380,335},{495,335},{505,335},{505,345},{505,400},{405,400},{405,365},{365,365} }, {438,365}, { "KS","CO","NM","TX","AR","MO" } },
         { "TX", "Texas",          Faction::NEW_PARADIGM,   260, "Sk-GreatRift",
           { {365,365},{405,365},{405,400},{505,400},{515,400},{515,415},{520,470},{520,480},{465,530},{425,490},{385,480},{355,425},{365,425} }, {442,442}, { "NM","OK","AR","LA" } },
@@ -47,7 +47,7 @@ std::vector<Territory> buildContinentalUSA() {
           { {465,105},{545,105},{545,135},{535,205},{465,205},{465,165} }, {495,150}, { "ND","SD","IA","WI" } },
         { "IA", "Iowa",           Faction::THE_COLLECTIVE, 150, "Sk-Clover",
           { {465,205},{535,205},{545,215},{555,270},{485,270},{475,225},{465,225} }, {502,232}, { "MN","SD","NE","MO","IL","WI" } },
-        { "MO", "Missouri",       Faction::THE_COLLECTIVE, 170, "Sk-Ziggurat",
+        { "MO", "Missouri",       Faction::THE_COLLECTIVE, 170, "Sk-HighGround",
           { {485,270},{555,270},{560,270},{568,305},{572,330},{575,345},{505,345},{505,335},{495,335},{495,280},{485,280} }, {522,302}, { "IA","NE","KS","OK","AR","TN","KY","IL" } },
         { "AR", "Arkansas",       Faction::THE_COLLECTIVE, 140, "Sk-LittleEgypt",
           { {505,345},{575,345},{568,370},{575,415},{515,415},{515,400},{505,400} }, {532,375}, { "MO","OK","TX","LA","MS","TN" } },
@@ -55,21 +55,21 @@ std::vector<Territory> buildContinentalUSA() {
           { {515,415},{575,415},{575,450},{595,480},{520,480},{520,470} }, {544,444}, { "AR","TX","MS" } },
         { "WI", "Wisconsin",      Faction::THE_COLLECTIVE, 165, "Sk-RollingHills",
           { {545,135},{605,145},{600,215},{545,215},{535,205} }, {566,172}, { "MN","IA","IL","MI" } },
-        { "IL", "Illinois",       Faction::THE_COLLECTIVE, 210, "Sk-Manhattan",
+        { "IL", "Illinois",       Faction::THE_COLLECTIVE, 210, "Sk-HighGround",
           { {545,215},{600,215},{600,220},{605,295},{568,305},{560,270},{555,270} }, {570,255}, { "WI","IA","MO","KY","IN" } },
         { "MI", "Michigan",       Faction::NEXUS_REMNANT,  195, "Sk-Concrete",
           { {605,145},{670,150},{675,220},{645,220},{600,220},{600,215} }, {638,178}, { "WI","IN","OH" } },
-        { "IN", "Indiana",        Faction::NEXUS_REMNANT,  165, "Sk-Rush",
+        { "IN", "Indiana",        Faction::NEXUS_REMNANT,  165, "Sk-HighGround",
           { {600,220},{645,220},{645,285},{645,295},{605,295} }, {616,252}, { "MI","IL","KY","OH" } },
         { "OH", "Ohio",           Faction::NEXUS_REMNANT,  195, "Sk-Concrete",
           { {645,220},{675,220},{705,215},{705,265},{675,270},{675,285},{645,285} }, {666,248}, { "MI","IN","KY","WV","PA" } },
-        { "KY", "Kentucky",       Faction::THE_COLLECTIVE, 155, "Sk-Mountain",
+        { "KY", "Kentucky",       Faction::THE_COLLECTIVE, 155, "Sk-HighGround",
           { {568,305},{605,295},{645,295},{645,285},{675,285},{680,310},{685,330},{572,330} }, {625,308}, { "IL","IN","OH","WV","VA","TN","MO" } },
         { "TN", "Tennessee",      Faction::THE_COLLECTIVE, 165, "Sk-Valley",
           { {572,330},{685,330},{675,370},{665,370},{615,370},{568,370},{575,345} }, {618,345}, { "KY","VA","NC","GA","AL","MS","AR","MO" } },
         { "MS", "Mississippi",    Faction::THE_COLLECTIVE, 140, "Sk-LittleEgypt",
           { {568,370},{615,370},{615,450},{575,450},{575,415} }, {584,405}, { "TN","AL","LA","AR" } },
-        { "AL", "Alabama",        Faction::THE_COLLECTIVE, 155, "Sk-Ziggurat",
+        { "AL", "Alabama",        Faction::THE_COLLECTIVE, 155, "Sk-HighGround",
           { {615,370},{665,370},{665,450},{645,450},{615,450} }, {632,405}, { "TN","GA","FL","MS" } },
         { "FL", "Florida",        Faction::NEW_PARADIGM,   210, "Sk-SandCastles",
           { {645,450},{665,450},{735,450},{750,540},{715,545},{685,475},{645,470} }, {702,492}, { "AL","GA" } },
@@ -79,29 +79,29 @@ std::vector<Territory> buildContinentalUSA() {
           { {715,370},{760,365},{735,415} }, {726,378}, { "NC","GA" } },
         { "NC", "North Carolina", Faction::NEXUS_REMNANT,  180, "Sk-HighGround",
           { {685,330},{785,330},{760,365},{715,370},{675,370} }, {734,344}, { "VA","TN","GA","SC" } },
-        { "VA", "Virginia",       Faction::NEXUS_REMNANT,  185, "Sk-BeggarsKanyon",
+        { "VA", "Virginia",       Faction::NEXUS_REMNANT,  185, "Sk-HighGround",
           { {680,310},{695,285},{710,285},{778,290},{785,330},{685,330} }, {736,306}, { "WV","MD","NC","TN","KY" } },
-        { "WV", "West Virginia",  Faction::NEXUS_REMNANT,  135, "Sk-Mountain",
+        { "WV", "West Virginia",  Faction::NEXUS_REMNANT,  135, "Sk-HighGround",
           { {675,270},{705,265},{710,265},{710,285},{695,285},{680,310},{675,285} }, {684,284}, { "OH","PA","MD","VA","KY" } },
         { "MD", "Maryland",       Faction::NEXUS_REMNANT,  160, "Sk-Concrete",
           { {710,265},{778,265},{778,290},{710,285} }, {742,272}, { "PA","DE","VA","WV" } },
-        { "DE", "Delaware",       Faction::NEXUS_REMNANT,  120, "Sk-Rush",
+        { "DE", "Delaware",       Faction::NEXUS_REMNANT,  120, "Sk-HighGround",
           { {778,260},{796,260},{796,290},{778,290},{778,265} }, {781,270}, { "PA","NJ","MD" } },
         { "PA", "Pennsylvania",   Faction::NEXUS_REMNANT,  210, "Sk-Concrete",
           { {705,215},{720,215},{778,215},{778,260},{778,265},{710,265},{705,265} }, {736,236}, { "NY","NJ","DE","MD","WV","OH" } },
-        { "NJ", "New Jersey",     Faction::NEXUS_REMNANT,  175, "Sk-Manhattan",
+        { "NJ", "New Jersey",     Faction::NEXUS_REMNANT,  175, "Sk-HighGround",
           { {778,215},{795,215},{800,215},{800,260},{796,260},{778,260} }, {783,234}, { "NY","PA","DE" } },
-        { "NY", "New York",       Faction::NEXUS_REMNANT,  240, "Sk-Manhattan",
+        { "NY", "New York",       Faction::NEXUS_REMNANT,  240, "Sk-HighGround",
           { {720,165},{788,165},{788,175},{792,175},{792,195},{795,195},{795,215},{778,215},{720,215} }, {754,186}, { "VT","MA","CT","NJ","PA" } },
         { "CT", "Connecticut",    Faction::NEXUS_REMNANT,  140, "Sk-Concrete",
           { {795,195},{820,195},{820,215},{800,215},{795,215} }, {801,201}, { "NY","MA","RI" } },
-        { "RI", "Rhode Island",   Faction::NEXUS_REMNANT,  110, "Sk-Rush",
+        { "RI", "Rhode Island",   Faction::NEXUS_REMNANT,  110, "Sk-HighGround",
           { {820,195},{836,195},{836,215},{820,215} }, {822,201}, { "CT","MA" } },
         { "MA", "Massachusetts",  Faction::NEXUS_REMNANT,  175, "Sk-Concrete",
           { {792,175},{808,175},{828,175},{838,175},{838,195},{836,195},{820,195},{795,195},{792,195} }, {810,181}, { "NY","VT","NH","RI","CT" } },
-        { "VT", "Vermont",        Faction::NEXUS_REMNANT,  120, "Sk-Mountain",
+        { "VT", "Vermont",        Faction::NEXUS_REMNANT,  120, "Sk-HighGround",
           { {788,135},{808,135},{808,175},{792,175},{788,175} }, {792,150}, { "NY","NH","MA" } },
-        { "NH", "New Hampshire",  Faction::NEXUS_REMNANT,  125, "Sk-Mountain",
+        { "NH", "New Hampshire",  Faction::NEXUS_REMNANT,  125, "Sk-HighGround",
           { {808,135},{828,135},{828,170},{828,175},{808,175} }, {812,150}, { "VT","ME","MA" } },
         { "ME", "Maine",          Faction::NEXUS_REMNANT,  145, "Sk-HighGround",
           { {828,100},{872,115},{855,170},{828,170},{828,135} }, {844,132}, { "NH" } }
@@ -270,7 +270,7 @@ bool UsaCampaignState::saveToPhysfs() const
     if (f == nullptr) return false;
     PHYSFS_writeBytes(f, str.data(), str.size());
     PHYSFS_close(f);
-    return true;
+    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.wzMap == "Sk-HighGround" || st.wzMap.empty()) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
 }
 
 bool UsaCampaignState::loadFromPhysfs()
@@ -331,5 +331,5 @@ bool UsaCampaignState::loadFromPhysfs()
             }
         }
     }
-    return true;
+    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.wzMap == "Sk-HighGround" || st.wzMap.empty()) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
 }

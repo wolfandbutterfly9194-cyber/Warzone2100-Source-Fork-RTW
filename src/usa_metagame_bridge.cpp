@@ -1,4 +1,4 @@
-#include "usa_unit_editor.h"
+﻿#include "usa_unit_editor.h"
 extern int usaBeachheadLzX, usaBeachheadLzY;
 #include "usa_battle_setup.h"
 #include "fpath.h"
@@ -158,7 +158,7 @@ namespace
 	{
 		std::string stateName = "UNKNOWN SECTOR";
 		std::string factionName = "HOSTILE FORCES";
-		std::string mapName = "Sk-Rush";
+		std::string mapName = "Sk-HighGround";
 		std::string mode = "battle";
 		int turn = 1;
 		int power = 1500;
@@ -371,7 +371,7 @@ void usaProduceOpforUnits(bool isScav)
 
     struct ScavDef { const char* name; const char* body; const char* prop; const char* weap; };
     static const ScavDef scavDefs[] = {
-        { "Scav Raider",     "B1BaBaPerson01",     "BaBaLegs", "BaBaMG"     },
+        { "Scav Technical",  "B2JeepBody",         "BaBaProp", "BaBaMG"     },
         { "Scav Trike",      "B4body-sml-trike01", "BaBaProp", "Rocket-Pod" },
         { "Scav Buggy",      "B3body-sml-buggy01", "BaBaProp", "Flame1Mk1"  },
         { "Scav Battle Bus", "B2JeepBody",         "BaBaProp", "Cannon1Mk1" },
@@ -654,7 +654,7 @@ void updateUsaInGameHud()
 
     if (bUsaSimulatorMode || PHYSFS_exists("tests/usa_sim.flag"))
     {
-        if (!simArenaInitialized && gameTime >= 10) { usaApplyNativeBattleSetup(); simArenaInitialized = true;
+        if (gameTime < 8) simArenaInitialized = false; if (!simArenaInitialized && gameTime >= 10) { usaApplyNativeBattleSetup(); simArenaInitialized = true;
             opforTriggeredNow = false;
         }
 
@@ -728,7 +728,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
     static bool cmdDropRequested = false, cmdDropUnloaded = false, cmdDropDeparted = false; static int cmdLandTicks = 0; static UDWORD lastCmdShipTick = 0;
     if (!combatTimerStarted) { cmdDropRequested = false; cmdDropUnloaded = false; cmdDropDeparted = false; cmdLandTicks = 0; }
     bool hasCmdAvatar = (PHYSFS_exists("campaign/command_avatar.json") || usaFindSuperHeavyByName("Command Avatar") != nullptr || !getUsaCampaignState().general.bodyId.empty());
-    const int timerW = 310;
+    const int timerW = 390;
     const int atkW = 175;
     const int cmdW = hasCmdAvatar ? 235 : 0;
     const int gap = 12;
@@ -739,7 +739,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
 
     if (!inGameHudAttached || widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT) == nullptr)
     {
-        makeStyledButton(0, ID_USA_INGAME_SAVEEXIT, startX, btnY, timerW, btnH, "OPFOR AWARE IN 4:00", true);
+        makeStyledButton(0, ID_USA_INGAME_SAVEEXIT, startX, btnY, timerW, btnH, "STAGING HORDE IN 10:00", true);
         makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 1, startX + timerW + gap, btnY, atkW, btnH, "[ ATTACK NOW (F9) ]", false);
 
         WIDGET* atkBtn = widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT + 1);
@@ -920,8 +920,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
     }
     if (!opforTriggeredNow)
     {
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - combatStartTime).count();
-        int rem = 240 - static_cast<int>(elapsed);
+        int rem = 600 - static_cast<int>(gameTime / GAME_TICKS_PER_SEC);
         if (rem <= 0) { triggerOpforAttackNow(); }
         else if (rem != lastShownSec)
         {
@@ -946,7 +945,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
             }
             std::string minStr = std::to_string(rem / 60);
             std::string secStr = (rem % 60 < 10 ? "0" : "") + std::to_string(rem % 60);
-            std::string hudStr = "OPFOR IN " + minStr + ":" + secStr + " | FACS: " + std::to_string(activeFacs) + " | ENEMIES: " + std::to_string(apsDroidLists.at(1).size());
+            std::string hudStr = "STAGING HORDE IN " + minStr + ":" + secStr + " | FACS: " + std::to_string(activeFacs) + " | ENEMIES: " + std::to_string(apsDroidLists.at(1).size());
             WIDGET* timerBtn = widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT);
             if (timerBtn != nullptr)
             {
@@ -958,3 +957,5 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
 
 
 bool usaEnsureOverworldDesignAssets() { return usaEnsureOverworldDesignAssetsInternal(); }
+
+

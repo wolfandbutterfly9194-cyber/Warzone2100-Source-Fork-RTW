@@ -539,7 +539,7 @@ std::vector<TerrainShaderQuality> getAvailableTerrainShaderQualityTextures()
 		}
 		else
 		{
-			// quality doesn’t need a separate texture pack - always available
+			// quality doesn???t need a separate texture pack - always available
 			foundTexturePack = true;
 		}
 

@@ -216,10 +216,10 @@ static void updateFeatureOrientation(FEATURE *psFeature)
 	vY = iCos(psFeature->rot.direction);
 
 	// Calculate pitch of ground.
-	dzdx = hx1 - hx0;                                    // 2*d*∂z(x, y)/∂x       of ground
-	dzdy = hy1 - hy0;                                    // 2*d*∂z(x, y)/∂y       of ground
-	dzdv = dzdx * vX + dzdy * vY;                        // 2*d*∂z(x, y)/∂v << 16 of ground, where v is the direction the droid is facing.
-	newPitch = iAtan2(dzdv, (2 * d) << 16);              // pitch = atan(∂z(x, y)/∂v)/2π << 16
+	dzdx = hx1 - hx0;                                    // 2*d*???z(x, y)/???x       of ground
+	dzdy = hy1 - hy0;                                    // 2*d*???z(x, y)/???y       of ground
+	dzdv = dzdx * vX + dzdy * vY;                        // 2*d*???z(x, y)/???v << 16 of ground, where v is the direction the droid is facing.
+	newPitch = iAtan2(dzdv, (2 * d) << 16);              // pitch = atan(???z(x, y)/???v)/2?? << 16
 
 	deltaPitch = angleDelta(newPitch - psFeature->rot.pitch);
 
@@ -227,8 +227,8 @@ static void updateFeatureOrientation(FEATURE *psFeature)
 	psFeature->rot.pitch += deltaPitch;
 
 	// Calculate and update roll of ground (not taking pitch into account, but good enough).
-	dzdw = dzdx * vY - dzdy * vX;				// 2*d*∂z(x, y)/∂w << 16 of ground, where w is at right angles to the direction the droid is facing.
-	psFeature->rot.roll = iAtan2(dzdw, (2 * d) << 16);		// pitch = atan(∂z(x, y)/∂w)/2π << 16
+	dzdw = dzdx * vY - dzdy * vX;				// 2*d*???z(x, y)/???w << 16 of ground, where w is at right angles to the direction the droid is facing.
+	psFeature->rot.roll = iAtan2(dzdw, (2 * d) << 16);		// pitch = atan(???z(x, y)/???w)/2?? << 16
 }
 
 /* Create a feature on the map */
@@ -316,7 +316,7 @@ FEATURE *buildFeature(FEATURE_STATS *psStats, UDWORD x, UDWORD y, bool FromSave,
 				{
 					FEATURE *psBlock = (FEATURE *)psTile->psObject;
 
-					debug(LOG_ERROR, "%s(%d) already placed at (%d+%d, %d+%d) when trying to place %s(%d) at (%d+%d, %d+%d) - removing it",
+					debug(LOG_WARNING, "%s(%d) already placed at (%d+%d, %d+%d) when trying to place %s(%d) at (%d+%d, %d+%d) - removing it",
 					      getStatsName(psBlock->psStats), psBlock->id, map_coord(psBlock->pos.x), psBlock->psStats->baseWidth, map_coord(psBlock->pos.y),
 					      psBlock->psStats->baseBreadth, getStatsName(psFeature->psStats), psFeature->id, b.map.x, b.size.x, b.map.y, b.size.y);
 

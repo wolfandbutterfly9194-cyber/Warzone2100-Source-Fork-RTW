@@ -1,4 +1,4 @@
-/*
+﻿/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project
@@ -39,6 +39,7 @@
 #include "objects.h"
 #include "hci.h"
 #include "levels.h"
+extern bool bUsaSessionActive;
 #include "mission.h"
 #include "levelint.h"
 #include "game.h"
@@ -184,6 +185,21 @@ LEVEL_DATASET *levFindDataSet(char const *name, Sha256 const *hash)
 		}
 	}
 
+        if (name && strncmp(name, "Tc-", 3) == 0)
+        {
+                if (!PHYSFS_exists((std::string("multiplay/maps/") + name + ".gam").c_str())) return nullptr;
+                std::string gamPath = std::string("multiplay/maps/") + name + ".gam";
+                LEVEL_DATASET* tc = new LEVEL_DATASET();
+                tc->pName = name;
+                tc->players = 2;
+                tc->game = 0;
+                tc->dataDir = mod_multiplay;
+                tc->type = LEVEL_TYPE::MULTI_SKIRMISH2;
+                tc->psBaseData = levFindDataSet("MULTI_CAM_1");
+                tc->apDataFiles[0] = strdup(gamPath.c_str());
+                psLevels.push_back(tc);
+                return tc;
+        }
 	return nullptr;
 }
 
@@ -855,7 +871,13 @@ static bool levLoadSingleWRF(const char *name)
 	return true;
 }
 
+static const char *unusedOrigGetLevelName();
 const char *getLevelName()
+{
+    if (bUsaSessionActive && game.map[0]) return game.map;
+    return unusedOrigGetLevelName();
+}
+[[maybe_unused]] static const char *unusedOrigGetLevelName()
 {
 	return currentLevelName;
 }
@@ -1372,7 +1394,7 @@ LEVEL_LIST enumerateMultiMaps(int camToUse, int numPlayers)
 				cam = 4;
 			}
 
-			if ((lev->type == LEVEL_TYPE::SKIRMISH || lev->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH4)
+			if (false && (lev->type == LEVEL_TYPE::SKIRMISH || lev->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH4)
 			    && (numPlayers == 0 || numPlayers == lev->players)
 			    && cam == camToUse)
 			{
@@ -1382,7 +1404,7 @@ LEVEL_LIST enumerateMultiMaps(int camToUse, int numPlayers)
 		// Also add maps where only the tech level is different, if a more specific map has not been added
 		for (auto lev : psLevels)
 		{
-			if ((lev->type == LEVEL_TYPE::SKIRMISH || lev->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH4)
+			if (false && (lev->type == LEVEL_TYPE::SKIRMISH || lev->type == LEVEL_TYPE::MULTI_SKIRMISH2 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH3 || lev->type == LEVEL_TYPE::MULTI_SKIRMISH4)
 			    && (numPlayers == 0 || numPlayers == lev->players)
 			    && !lev->pName.empty())
 			{
@@ -1411,3 +1433,6 @@ LEVEL_LIST enumerateMultiMaps(int camToUse, int numPlayers)
 
 	return list;
 }
+
+void levSetCurrentLevelName(const std::string& name) { if (psCurrLevel) psCurrLevel->pName = name; }
+

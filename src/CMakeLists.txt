@@ -220,7 +220,15 @@ if (NOT DEFINED CURL_SUPPORTED_SSL_BACKENDS AND NOT CMAKE_SYSTEM_NAME MATCHES "E
 endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "Windows")
-    target_link_libraries(warzone2100 ws2_32 iphlpapi shlwapi ole32 psapi)
+    target_link_libraries(warzone2100
+        "${CMAKE_SOURCE_DIR}/3rdparty/wzmapeditor/target/release/wzmapgen_ffi.lib"
+		Synchronization.lib
+		ws2_32.lib
+		userenv.lib
+		bcrypt.lib
+		ntdll.lib
+        ws2_32 iphlpapi shlwapi ole32 psapi userenv bcrypt ntdll
+    )
 endif()
 
 if("${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
@@ -1186,3 +1194,4 @@ if(CMAKE_SYSTEM_NAME MATCHES "Windows")
 		message( WARNING "Unable to get OUTPUT_NAME from warzone2100 target" )
 	endif()
 endif()
+
