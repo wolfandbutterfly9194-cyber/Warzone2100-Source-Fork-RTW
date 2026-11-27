@@ -9,12 +9,14 @@ namespace
     using Faction = UsaFaction;
 std::vector<Territory> buildContinentalUSA() {
     return {
+        { "MB", "Motherbase",     Faction::THE_PROJECT,    200, "2p-TMarz",
+          { {34,472},{94,472},{94,522},{34,522} }, {55,500}, { "CA","AZ" } },
         { "WA", "Washington",     Faction::SCAV_SYNDICATE, 150, "Sk-HighGround",
           { {105,105},{195,105},{195,165},{115,165},{100,135} }, {145,132}, { "OR","ID" } },
         { "OR", "Oregon",         Faction::SCAV_SYNDICATE, 140, "Sk-HighGround",
           { {115,165},{195,165},{195,235},{150,235},{95,235} }, {140,196}, { "WA","ID","NV","CA" } },
-        { "CA", "California",     Faction::THE_PROJECT,    260, "Sk-HighGround",
-          { {95,235},{150,235},{150,300},{195,375},{180,415},{130,390},{100,310} }, {128,322}, { "OR","NV","AZ" } },
+        { "CA", "California",     Faction::SCAV_PACIFIC,    260, "Sk-HighGround",
+          { {95,235},{150,235},{150,300},{195,375},{180,415},{130,390},{100,310} }, {128,322}, { "OR","NV","AZ","MB" } },
         { "NV", "Nevada",         Faction::THE_PROJECT,    130, "Sk-SandCastles",
           { {150,235},{195,235},{215,235},{215,335},{195,375},{150,300} }, {176,282}, { "OR","ID","UT","AZ","CA" } },
         { "ID", "Idaho",          Faction::SCAV_SYNDICATE, 120, "Sk-HighGround",
@@ -26,7 +28,7 @@ std::vector<Territory> buildContinentalUSA() {
         { "UT", "Utah",           Faction::NEW_PARADIGM,   135, "Sk-Valley",
           { {215,235},{265,235},{265,250},{280,250},{280,335},{215,335} }, {240,285}, { "ID","WY","CO","AZ","NV" } },
         { "AZ", "Arizona",        Faction::NEW_PARADIGM,   165, "Sk-LittleEgypt",
-          { {215,335},{280,335},{280,425},{215,425},{180,415},{195,375} }, {234,375}, { "CA","NV","UT","NM" } },
+          { {215,335},{280,335},{280,425},{215,425},{180,415},{195,375} }, {234,375}, { "CA","NV","UT","NM","MB" } },
         { "CO", "Colorado",       Faction::NEW_PARADIGM,   175, "Sk-GreatRift",
           { {280,250},{365,250},{380,250},{380,280},{380,335},{365,335},{280,335} }, {322,288}, { "WY","NE","KS","OK","NM","UT" } },
         { "NM", "New Mexico",     Faction::NEW_PARADIGM,   145, "Sk-LittleEgypt",
@@ -225,8 +227,8 @@ bool usaPointInPolygon(const UsaVec2& p, const std::vector<UsaVec2>& poly)
 
 void UsaCampaignState::initDefault()
 {
-    playerFactionName = "The Project"; playerColorIndex = 0; campaignConfigured = false; turn = 1; power = 1200; selectedIndex = 2; activeTargetIndex = -1;
-    activeSessionIsBaseMode = false; activeSessionIsDefense = false;
+    playerFactionName = "The Project"; playerColorIndex = 0; campaignConfigured = false; turn = 1; power = 1200; selectedIndex = 0; activeTargetIndex = -1;
+    invadedThisTurn = false; activeSessionIsBaseMode = false; activeSessionIsDefense = false;
     states = buildContinentalUSA();
     techs = {
         { "MG_DMG",  "Twin Machinegun Ammo (+25% Kinetic)", 350, false, "R-Wpn-MG-Damage02" },
@@ -238,7 +240,7 @@ void UsaCampaignState::initDefault()
     props  = { { "wheeled01", "Wheels", 30, 20, 0, "High Road Speed" }, { "HalfTrack", "Half-Tracks", 60, 65, 0, "All-Terrain" }, { "tracked01", "Heavy Tracks", 110, 140, 0, "Max Armor" } };
     weapons = { { "MG1Mk1", "Machinegun", 40, 0, 25, "Anti-Infantry" }, { "Cannon1Mk1", "Light Cannon", 95, 0, 65, "Anti-Vehicle" }, { "Rocket-Pod", "Mini-Rocket Pod", 120, 0, 85, "Burst Barrage" }, { "Mortar1Mk1", "Mortar Turret", 110, 0, 75, "Indirect Artillery" } };
     squad = { { "Cobra Half-Track Cannon", "Body5REC", "HalfTrack", "Cannon1Mk1", 285, 2 } };
-    for (auto& st : states) { const auto& c = st.code; if (c == "CA") st.owner = UsaFaction::THE_PROJECT; else if (c == "TX") st.owner = UsaFaction::NEW_PARADIGM; else if (c == "WA" || c == "OR" || c == "NV" || c == "ID") st.owner = UsaFaction::SCAV_PACIFIC; else if (c == "MT" || c == "WY" || c == "UT" || c == "CO") st.owner = UsaFaction::SCAV_ROCKIES; else if (c == "AZ" || c == "NM" || c == "OK" || c == "KS") st.owner = UsaFaction::SCAV_DESERT; else if (c == "ND" || c == "SD" || c == "NE" || c == "MN") st.owner = UsaFaction::SCAV_BADLANDS; else if (c == "IA" || c == "MO" || c == "AR" || c == "LA") st.owner = UsaFaction::SCAV_HEARTLAND; else if (c == "WI" || c == "IL" || c == "MI" || c == "IN") st.owner = UsaFaction::SCAV_LAKES; else if (c == "OH" || c == "KY" || c == "TN" || c == "WV") st.owner = UsaFaction::SCAV_OHIO; else if (c == "MS" || c == "AL" || c == "GA" || c == "FL") st.owner = UsaFaction::SCAV_GULF; else if (c == "SC" || c == "NC" || c == "VA" || c == "MD") st.owner = UsaFaction::SCAV_PIEDMONT; else if (c == "PA" || c == "NY" || c == "NJ" || c == "DE") st.owner = UsaFaction::SCAV_ATLANTIC; else if (c == "CT" || c == "RI" || c == "MA" || c == "VT") st.owner = UsaFaction::SCAV_NEW_ENGLAND; else st.owner = UsaFaction::SCAV_NORTHWOODS; }
+    for (auto& st : states) { const auto& c = st.code; if (c == "MB") st.owner = UsaFaction::THE_PROJECT; else if (c == "CA") st.owner = UsaFaction::SCAV_PACIFIC; else if (c == "TX") st.owner = UsaFaction::NEW_PARADIGM; else if (c == "WA" || c == "OR" || c == "NV" || c == "ID") st.owner = UsaFaction::SCAV_PACIFIC; else if (c == "MT" || c == "WY" || c == "UT" || c == "CO") st.owner = UsaFaction::SCAV_ROCKIES; else if (c == "AZ" || c == "NM" || c == "OK" || c == "KS") st.owner = UsaFaction::SCAV_DESERT; else if (c == "ND" || c == "SD" || c == "NE" || c == "MN") st.owner = UsaFaction::SCAV_BADLANDS; else if (c == "IA" || c == "MO" || c == "AR" || c == "LA") st.owner = UsaFaction::SCAV_HEARTLAND; else if (c == "WI" || c == "IL" || c == "MI" || c == "IN") st.owner = UsaFaction::SCAV_LAKES; else if (c == "OH" || c == "KY" || c == "TN" || c == "WV") st.owner = UsaFaction::SCAV_OHIO; else if (c == "MS" || c == "AL" || c == "GA" || c == "FL") st.owner = UsaFaction::SCAV_GULF; else if (c == "SC" || c == "NC" || c == "VA" || c == "MD") st.owner = UsaFaction::SCAV_PIEDMONT; else if (c == "PA" || c == "NY" || c == "NJ" || c == "DE") st.owner = UsaFaction::SCAV_ATLANTIC; else if (c == "CT" || c == "RI" || c == "MA" || c == "VT") st.owner = UsaFaction::SCAV_NEW_ENGLAND; else st.owner = UsaFaction::SCAV_NORTHWOODS; }
 }
 bool UsaCampaignState::saveToPhysfs() const
 {
@@ -246,11 +248,11 @@ bool UsaCampaignState::saveToPhysfs() const
     std::ostringstream out;
     std::string safeFName = playerFactionName; for (char& c : safeFName) if (c == ' ') c = '_';
     out << "PLAYER_FACTION " << safeFName << " " << playerColorIndex << "\n";
-    out << "TURN " << turn << "\nPOWER " << power << "\n";
+    out << "TURN " << turn << "\nPOWER " << power << "\nINVADED_THIS_TURN " << (invadedThisTurn ? 1 : 0) << "\n";
     for (const auto& s : states)
     {
         out << "STATE " << s.code << " " << static_cast<int>(s.owner) << "\n";
-        if (!s.savedEntities.empty()) saveStateBasePhysfs(s);
+        if (!s.savedEntities.empty()) saveStateBasePhysfs(s); else { std::string bp = "usa_campaign/bases/" + s.code + ".base"; if (PHYSFS_exists(bp.c_str())) PHYSFS_delete(bp.c_str()); }
     }
     for (const auto& t : techs) out << "TECH " << t.id << " " << (t.unlocked ? 1 : 0) << "\n";
     for (const auto& bp : squad)
@@ -270,7 +272,7 @@ bool UsaCampaignState::saveToPhysfs() const
     if (f == nullptr) return false;
     PHYSFS_writeBytes(f, str.data(), str.size());
     PHYSFS_close(f);
-    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.wzMap == "Sk-HighGround" || st.wzMap.empty()) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
+    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.code != "MB" && (st.wzMap == "Sk-HighGround" || st.wzMap.empty())) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
 }
 
 bool UsaCampaignState::loadFromPhysfs()
@@ -291,7 +293,7 @@ bool UsaCampaignState::loadFromPhysfs()
     {
         if (tag == "PLAYER_FACTION") { std::string fn; int ci = 0; in >> fn >> ci; for (char& c : fn) if (c == '_') c = ' '; playerFactionName = fn; playerColorIndex = std::max(0, std::min(7, ci)); campaignConfigured = true; }
         else if (tag == "TURN") { in >> turn; campaignConfigured = true; }
-        else if (tag == "POWER") in >> power;
+        else if (tag == "POWER") in >> power; else if (tag == "INVADED_THIS_TURN") { int iv = 0; in >> iv; invadedThisTurn = (iv != 0); }
         else if (tag == "GENERAL_ACTIVE")
         {
             std::string b, p, w1, w2; in >> b >> p >> w1 >> w2;
@@ -331,5 +333,5 @@ bool UsaCampaignState::loadFromPhysfs()
             }
         }
     }
-    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.wzMap == "Sk-HighGround" || st.wzMap.empty()) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
+    for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.code != "MB" && (st.wzMap == "Sk-HighGround" || st.wzMap.empty())) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
 }

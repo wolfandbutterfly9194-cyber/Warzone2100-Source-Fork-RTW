@@ -1,3 +1,4 @@
+#include "usa_campaign_state.h"
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -215,7 +216,7 @@ static bool _intAddInGameOptions()
 	}
 	else
 	{
-		addIGTextButton(INTINGAMEOP_CONFIRM_QUIT, INTINGAMEOP_1_X, INTINGAMEOPAUTO_Y_LINE(row), INTINGAMEOP_OP_W, _("Quit"), OPALIGN);
+		extern bool bUsaSessionActive; const char* quitLabel = bUsaSessionActive ? (getUsaCampaignState().activeSessionIsBaseMode ? "Save and Leave" : "Surrender and Withdraw") : _("Quit"); addIGTextButton(INTINGAMEOP_CONFIRM_QUIT, INTINGAMEOP_1_X, INTINGAMEOPAUTO_Y_LINE(row), INTINGAMEOP_OP_W, quitLabel, OPALIGN);
 	}
 
 	// calculate layout

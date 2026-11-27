@@ -1521,7 +1521,7 @@ STRUCTURE *buildStructureDir(STRUCTURE_STATS *pStructureType, UDWORD x, UDWORD y
 		// Don't allow more than interface limits
 		if (asStructureStats[max].curCount[player] + 1 > asStructureStats[max].upgrade[player].limit)
 		{
-			debug(LOG_ERROR, "Player %u: Building %s could not be built due to building limits (has %u, max %u)!",
+			debug(bUsaSessionActive ? LOG_WZ : LOG_ERROR, "Player %u: Building %s could not be built due to building limits (has %u, max %u)!",
 			      player, getStatsName(pStructureType), asStructureStats[max].curCount[player],
 			      asStructureStats[max].upgrade[player].limit);
 			return nullptr;

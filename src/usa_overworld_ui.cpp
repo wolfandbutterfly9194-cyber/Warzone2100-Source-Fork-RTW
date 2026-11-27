@@ -1,3 +1,4 @@
+#include <fstream>
 #include "wzmapgen_ffi.h"
 extern bool bUsaSimulatorMode;
 #include <array>
@@ -141,13 +142,34 @@ namespace
         genParams.height_variation = hVar;
         genParams.flatness = flatAmt;
 
-        std::string genMapName = "USA_" + target.code + "_" + std::to_string(stateSeed & 0xFFFFu);
+        std::string genMapName = (target.code == "MB") ? "2p-TMarz" : ("USA_" + target.code + "_" + std::to_string(stateSeed & 0xFFFFu));
         clearSpecialInMemoryMap();
 
         uint8_t* memPtr = nullptr;
         size_t memLen = 0;
         LEVEL_DATASET* psLev = nullptr;
-        if (wz_generate_map_mem(genParams, genMapName.c_str(), &memPtr, &memLen) == 0 && memPtr != nullptr && memLen > 0)
+        if (target.code == "MB")
+        {
+            std::ifstream mf("C:/Games/2p-TMarz.wz", std::ios::binary);
+            if (mf)
+            {
+                std::vector<uint8_t> wzBytes((std::istreambuf_iterator<char>(mf)), std::istreambuf_iterator<char>());
+                if (!wzBytes.empty() && setSpecialInMemoryMap(std::move(wzBytes)))
+                {
+                    for (LEVEL_DATASET* lv : psLevels)
+                    {
+                        if (lv && lv->realFileName != nullptr &&
+                            std::string(lv->realFileName).rfind("<in-memory>::mapArchive::", 0) == 0)
+                        {
+                            psLev = lv;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!psLev) psLev = levFindDataSet("2p-TMarz");
+        }
+        else if (wz_generate_map_mem(genParams, genMapName.c_str(), &memPtr, &memLen) == 0 && memPtr != nullptr && memLen > 0)
         {
             std::vector<uint8_t> wzBytes(memPtr, memPtr + memLen);
             wz_free_map_mem(memPtr, memLen);
@@ -182,10 +204,10 @@ namespace
              << "    \"map\": \"" << resolvedMap << "\",\n"
              << "    \"maxPlayers\": " << maxP << ",\n    \"scavengers\": false,\n    \"allowPositionChange\": false,\n"
              << "    \"bases\": 0,\n    \"powerLevel\": 1,\n    \"alliances\": 0,\n    \"techLevel\": 1,\n"
-             << "    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": 0 }";
+             << "    \"player_0\": { \"name\": \"The Project\", \"team\": 0, \"position\": 0, \"colour\": " << camp.playerColorIndex << " }";
         for (int pIdx = 1; pIdx < maxP; ++pIdx)
         {
-            json << ",\n    \"player_" << pIdx << "\": { \"name\": \"" << enemyName << "\", \"team\": 1, \"position\": " << pIdx << ", \"colour\": " << enemyCol << ", \"ai\": \"" << ((isBaseMode || isScav) ? "null" : "cobra.json") << "\" }";
+            json << ",\n    \"player_" << pIdx << "\": { \"name\": \"" << enemyName << "\", \"team\": 1, \"position\": " << pIdx << ", \"colour\": " << enemyCol << ((isBaseMode || isScav) ? " }" : ", \"ai\": \"cobra.json\" }");
         }
         json << "\n  }\n}\n";
 
@@ -250,7 +272,7 @@ void usaInitOverworldUi()
         for (size_t i = 0; i < camp.states.size(); ++i)
         {
             auto& st = camp.states[i];
-            if (st.wzMap.empty() || st.wzMap.rfind("Tc-", 0) == 0 || !levFindDataSet(st.wzMap.c_str()))
+            if (st.code != "MB" && (st.wzMap.empty() || st.wzMap.rfind("Tc-", 0) == 0 || !levFindDataSet(st.wzMap.c_str())))
             {
                 uint32_t h = 2166136261u;
                 for (char c : st.code) h = (h ^ uint32_t(c)) * 16777619u;
@@ -412,7 +434,7 @@ bool runUsaOverworldUi()
         if (hitRect(mx, my, bx, static_cast<int>(666 * sy), bw, static_cast<int>(42 * sy)))
         {
             int inc = 0; for (const auto& s : camp.states) if (s.owner == UsaFaction::THE_PROJECT) inc += s.powerIncome;
-            camp.turn++; camp.power += inc; camp.saveToPhysfs();
+            camp.turn++; camp.invadedThisTurn = false; camp.power += inc; camp.saveToPhysfs();
             overworldStatus = "Turn " + std::to_string(camp.turn) + ": Collected +" + std::to_string(inc) + " PWR across controlled territories.";
             return true;
         }
@@ -440,7 +462,7 @@ bool runUsaOverworldUi()
             for (const std::string& nb : sel.neighbors)
                 for (const Territory& st : camp.states)
                     if (st.code == nb && st.owner == UsaFaction::THE_PROJECT) adj = true;
-            if (adj) { launchStateMission(camp.selectedIndex, false); return false; }
+            if (adj) { if (camp.invadedThisTurn) { overworldStatus = "[!] Only 1 invasion per turn. Click END TURN to mount next assault."; return true; } camp.invadedThisTurn = true; launchStateMission(camp.selectedIndex, false); return false; }
             overworldStatus = "[!] Must border an owned state to invade " + sel.name;
             return true;
         }

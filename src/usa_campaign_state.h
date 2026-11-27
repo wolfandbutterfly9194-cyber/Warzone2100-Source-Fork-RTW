@@ -30,6 +30,7 @@ struct UsaColor { uint8_t r = 255; uint8_t g = 255; uint8_t b = 255; uint8_t a =
 
 struct SavedEntity
 {
+    int owner = 0;
     std::string kind;
     std::string id;
     std::string name;
@@ -101,6 +102,7 @@ struct UsaCampaignState
     std::string playerFactionName = "The Project";
     int playerColorIndex = 0;
     bool campaignConfigured = false;
+    bool invadedThisTurn = false;
     int turn = 1;
     int power = 1200;
     int selectedIndex = 2; // CA

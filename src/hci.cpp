@@ -2662,7 +2662,7 @@ bool setController(std::shared_ptr<BaseObjectsController> controller, INTMODE ne
 
 	if (!controller->showInterface())
 	{
-		debug(LOG_ERROR, "Failed to show interface");
+		debug(bUsaSessionActive ? LOG_WZ : LOG_ERROR, "Failed to show interface");
 		intResetScreen(true);
 		return false;
 	}

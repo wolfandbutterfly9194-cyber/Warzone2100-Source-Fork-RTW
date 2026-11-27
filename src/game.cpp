@@ -5282,7 +5282,7 @@ static bool loadWzMapDroidInit(WzMap::Map &wzMap, std::unordered_map<UDWORD, UDW
 		auto psTemplate = getTemplateFromTranslatedNameNoPlayer(droid.name.c_str());
 		if (psTemplate == nullptr)
 		{
-			debug(LOG_ERROR, "Unable to find template for %s for player %d -- unit skipped", droid.name.c_str(), player);
+			extern bool bUsaSessionActive; debug(bUsaSessionActive ? LOG_WZ : LOG_ERROR, "Unable to find template for %s for player %d -- unit skipped", droid.name.c_str(), player);
 			continue;
 		}
 		turnOffMultiMsg(true);
@@ -6371,7 +6371,7 @@ static bool loadWzMapStructure(WzMap::Map& wzMap, std::unordered_map<UDWORD, UDW
 		psStructure = buildStructureDir(psStats, structure.position.x, structure.position.y, structure.direction, player, true, newID);
 		if (psStructure == nullptr)
 		{
-			debug(LOG_ERROR, "Structure %s couldn't be built (probably on top of another structure).", structure.name.c_str());
+			extern bool bUsaSessionActive; debug(bUsaSessionActive ? LOG_WZ : LOG_ERROR, "Structure %s couldn't be built (probably on top of another structure).", structure.name.c_str());
 			continue;
 		}
 

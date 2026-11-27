@@ -1,4 +1,4 @@
-﻿#include "usa_unit_editor.h"
+#include "usa_unit_editor.h"
 extern int usaBeachheadLzX, usaBeachheadLzY;
 #include "usa_battle_setup.h"
 #include "fpath.h"
@@ -243,6 +243,7 @@ namespace
 		widgAddButton(psWScreen, &sButInit);
 	}
 }
+static bool combatTimerStarted = false; static bool opforTriggeredNow = false; static int lastShownSec = -1; void usaResetPrebattleScreen() { screenInitialized = false; combatTimerStarted = false; inGameHudAttached = false; opforTriggeredNow = false; lastShownSec = -1; }
 void startUsaPrebattleScreen()
 {
     if (screenInitialized) return;
@@ -321,18 +322,15 @@ void saveUsaBaseSnapshotAndExit()
     }
 
     usaExportSessionResults(true);
-    usaExportSessionResults(true);
     debug(LOG_INFO, "USA_HUD_SAVE_EXIT_TRIGGERED");
     fflush(nullptr);
     bUsaSessionActive = false;
     bUsaPrebattle = true;
+    screenInitialized = false;
     changeTitleMode(TITLE);
 }
 
 static std::chrono::steady_clock::time_point combatStartTime;
-static bool combatTimerStarted = false;
-static bool opforTriggeredNow = false;
-static int lastShownSec = -1;
 
 void triggerOpforAttackNow()
 {
@@ -547,19 +545,21 @@ void dispatchOpforOrders(bool stageAtRally)
             if (nd) { addDroid(nd, apsDroidLists); orderDroid(nd, DORDER_HOLD, ModeImmediate); }
         }
     }
+static bool usaDeferredExitRequested = false;
 void updateUsaInGameHud()
 {
+	if (usaDeferredExitRequested) { usaDeferredExitRequested = false; extern void usaExportSessionResults(bool playerWon); bool won = getUsaCampaignState().activeSessionIsBaseMode ? true : false; usaExportSessionResults(won); bUsaSessionActive = false; bUsaPrebattle = true; screenInitialized = false; changeTitleMode(TITLE); return; }
         if (bUsaSimulatorMode && psWScreen != nullptr) { if (gameTime < 50 && simArenaInitialized) { simArenaInitialized = false; inGameHudAttached = false; simAttackActive = false; } bUsaSessionActive = true; }
     if (!bUsaSessionActive || psWScreen == nullptr)
     {
         return;
     }
 
-    UsaCampaignState& campState = getUsaCampaignState();
+    UsaCampaignState& campState = getUsaCampaignState(); if (getPlayerColour(0) != campState.playerColorIndex) { setPlayerColour(0, campState.playerColorIndex); }
     static bool dropshipUnloaded = false, dropshipDeparted = false; static int landedTicks = 0; static UDWORD lastShipTick = 0;
     if (!combatTimerStarted) { dropshipUnloaded = false; dropshipDeparted = false; landedTicks = 0; }
     static int dropEdgeX = 5, dropEdgeY = 5;
-    if (!campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense && !dropshipDeparted)
+    bool isMbFirstDrop = (campState.activeTargetIndex >= 0 && campState.states[campState.activeTargetIndex].code == "MB" && campState.states[campState.activeTargetIndex].savedEntities.empty()); if (((!campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense) || isMbFirstDrop) && !dropshipDeparted)
     {
         DROID* ship = nullptr; for (DROID* d : apsDroidLists.at(0)) { if (d && !d->died && (d->droidType == DROID_TRANSPORTER || d->droidType == DROID_SUPERTRANSPORTER || std::string(d->aName) == "Invasion Dropship")) { ship = d; break; } }
         bool stepShip = (gameTime - lastShipTick >= 25); if (stepShip) lastShipTick = gameTime;
@@ -577,7 +577,7 @@ void updateUsaInGameHud()
                 {
                     dropshipUnloaded = true; int cap = 10;
                     if (false && !campState.general.bodyId.empty() && cap > 0) { cap--; int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(campState.general.bodyId)), pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(campState.general.propId)), w1 = getCompFromID(COMP_WEAPON, WzString::fromUtf8(campState.general.weapon1Id)), w2 = getCompFromID(COMP_WEAPON, WzString::fromUtf8(campState.general.weapon2Id)), br = getCompFromID(COMP_BRAIN, WzString::fromUtf8("CommandBrain01")); if (bIdx >= 0 && pIdx >= 0) { auto gt = std::make_unique<DROID_TEMPLATE>(); gt->name = WzString::fromUtf8("Command Avatar"); gt->id = WzString::fromUtf8("Command Avatar"); for (int k = 0; k < DROID_MAXCOMP; ++k) gt->asParts[k] = 0; gt->asParts[COMP_BODY] = bIdx; gt->asParts[COMP_PROPULSION] = pIdx; if (br >= 0) gt->asParts[COMP_BRAIN] = br; if (w1 >= 0) { gt->numWeaps = (w2 >= 0) ? 2 : 1; *(gt->asWeaps) = w1; if (w2 >= 0) *(gt->asWeaps + 1) = w2; } gt->droidType = DROID_COMMAND; DROID_TEMPLATE* gpt = addTemplate(0, std::move(gt)); if (gpt) { DROID* gd = reallyBuildDroid(gpt, Position(targetWx, targetWy, 0), 0, false); if (gd) addDroid(gd, apsDroidLists); } } }
-                    std::vector<DesignedBlueprint> fullManifest = { { "Combat Engineer", "Body1REC", "wheeled01", "Spade1Mk1", 0, 2 } }; const auto& srcList = campState.invasionLoadout.empty() ? campState.squad : campState.invasionLoadout; for (const auto& item : srcList) fullManifest.push_back(item);
+                    std::vector<DesignedBlueprint> fullManifest; if (isMbFirstDrop) { fullManifest = { { "Combat Engineer", "Body1REC", "wheeled01", "Spade1Mk1", 0, 4 }, { "Viper MG Wheels", "Body1REC", "wheeled01", "MG1Mk1", 0, 4 } }; } else { fullManifest = { { "Combat Engineer", "Body1REC", "wheeled01", "Spade1Mk1", 0, 2 } }; const auto& srcList = campState.invasionLoadout.empty() ? campState.squad : campState.invasionLoadout; for (const auto& item : srcList) fullManifest.push_back(item); }
                     for (const auto& bp : fullManifest) { for (int c = 0; c < bp.count && cap > 0; ++c) { int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(bp.bodyId)), pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(bp.propId)), wIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8(bp.weaponId)); if (bIdx >= 0 && pIdx >= 0) { auto tmpl = std::make_unique<DROID_TEMPLATE>(); tmpl->name = WzString::fromUtf8(bp.name); tmpl->id = WzString::fromUtf8(bp.name); for (int k = 0; k < DROID_MAXCOMP; ++k) tmpl->asParts[k] = 0; tmpl->asParts[COMP_BODY] = bIdx; tmpl->asParts[COMP_PROPULSION] = pIdx; int cIdx = (wIdx < 0) ? getCompFromID(COMP_CONSTRUCT, WzString::fromUtf8(bp.weaponId)) : -1; if (wIdx >= 0) { tmpl->numWeaps = 1; *(tmpl->asWeaps) = wIdx; tmpl->droidType = droidTemplateType(tmpl.get()); } else if (cIdx >= 0) { tmpl->asParts[COMP_CONSTRUCT] = cIdx; tmpl->droidType = DROID_CONSTRUCT; } else { tmpl->droidType = droidTemplateType(tmpl.get()); } DROID_TEMPLATE* pt = addTemplate(0, std::move(tmpl)); if (pt) { int sTx = usaBeachheadLzX, sTy = usaBeachheadLzY; bool foundTile = false; for (int rad = 1; rad <= 12 && !foundTile; ++rad) { for (int ox = -rad; ox <= rad && !foundTile; ++ox) { for (int oy = -rad; oy <= rad && !foundTile; ++oy) { int cx = std::max(5, std::min(mapWidth - 6, usaBeachheadLzX + ox)), cy = std::max(5, std::min(mapHeight - 6, usaBeachheadLzY + oy)); if (!fpathBlockingTile(cx, cy, PROPULSION_TYPE_WHEELED) && !TileHasStructure(mapTile(cx, cy))) { bool used = false; for (DROID* ed : apsDroidLists.at(0)) { if (ed && !ed->died && map_coord(ed->pos.x) == cx && map_coord(ed->pos.y) == cy) { used = true; break; } } if (!used) { sTx = cx; sTy = cy; foundTile = true; } } } } } DROID* nd = reallyBuildDroid(pt, Position(world_coord(sTx) + TILE_UNITS / 2, world_coord(sTy) + TILE_UNITS / 2, 0), 0, false); if (nd) { if (cIdx >= 0) nd->droidType = DROID_CONSTRUCT; addDroid(nd, apsDroidLists); } } } cap--; } }
                     dropEdgeX = (usaBeachheadLzX < mapWidth / 2) ? 3 : (mapWidth - 4); dropEdgeY = (usaBeachheadLzY < mapHeight / 2) ? 3 : (mapHeight - 4); intRefreshScreen();
                 }
@@ -728,11 +728,24 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
     static bool cmdDropRequested = false, cmdDropUnloaded = false, cmdDropDeparted = false; static int cmdLandTicks = 0; static UDWORD lastCmdShipTick = 0;
     if (!combatTimerStarted) { cmdDropRequested = false; cmdDropUnloaded = false; cmdDropDeparted = false; cmdLandTicks = 0; }
     bool hasCmdAvatar = (PHYSFS_exists("campaign/command_avatar.json") || usaFindSuperHeavyByName("Command Avatar") != nullptr || !getUsaCampaignState().general.bodyId.empty());
-    const int timerW = 390;
-    const int atkW = 175;
-    const int cmdW = hasCmdAvatar ? 235 : 0;
-    const int gap = 12;
-    const int totalW = timerW + gap + atkW + (hasCmdAvatar ? (gap + cmdW) : 0);
+    if (campState.activeSessionIsBaseMode)
+    {
+        const int bStatusW = 390;
+        const int bStartX = std::max(10, (pie_GetVideoBufferWidth() - bStatusW) / 2);
+        if (!inGameHudAttached || widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT) == nullptr)
+        {
+            makeStyledButton(0, ID_USA_INGAME_SAVEEXIT, bStartX, 10, bStatusW, 28, "BASE COMMAND // PRESS ESC TO SAVE & LEAVE", true);
+            inGameHudAttached = true;
+        }
+        return;
+    }
+
+    const int timerW = 360;
+    const int atkW = 165;
+    const int forfeitW = 165;
+    const int cmdW = hasCmdAvatar ? 225 : 0;
+    const int gap = 10;
+    const int totalW = timerW + gap + atkW + gap + forfeitW + (hasCmdAvatar ? (gap + cmdW) : 0);
     const int startX = std::max(10, (pie_GetVideoBufferWidth() - totalW) / 2);
     const int btnY = 10;
     const int btnH = 28;
@@ -741,6 +754,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
     {
         makeStyledButton(0, ID_USA_INGAME_SAVEEXIT, startX, btnY, timerW, btnH, "STAGING HORDE IN 10:00", true);
         makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 1, startX + timerW + gap, btnY, atkW, btnH, "[ ATTACK NOW (F9) ]", false);
+        makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 3, startX + timerW + atkW + gap * 2, btnY, forfeitW, btnH, "[ SURRENDER & WITHDRAW ]", false);
 
         WIDGET* atkBtn = widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT + 1);
         if (atkBtn != nullptr)
@@ -749,9 +763,20 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
                 triggerOpforAttackNow();
             });
         }
+        if (WIDGET* ffBtn = widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT + 3))
+        {
+            static_cast<W_BUTTON*>(ffBtn)->addOnClickHandler([](W_BUTTON&) {
+                extern void usaExportSessionResults(bool playerWon);
+                usaExportSessionResults(false);
+                bUsaSessionActive = false;
+                bUsaPrebattle = true;
+                screenInitialized = false;
+                changeTitleMode(TITLE);
+            });
+        }
         if (hasCmdAvatar)
         {
-            makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 2, startX + timerW + atkW + gap * 2, btnY, cmdW, btnH, "[ CALL COMMAND AVATAR DROP ]", false);
+            makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 2, startX + timerW + atkW + forfeitW + gap * 3, btnY, cmdW, btnH, "[ CALL COMMAND AVATAR DROP ]", false);
             if (WIDGET* cBtn = widgGetFromID(psWScreen, ID_USA_INGAME_SAVEEXIT + 2))
             {
                 static_cast<W_BUTTON*>(cBtn)->addOnClickHandler([](W_BUTTON& b) {
@@ -838,7 +863,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
 
     if (opforTriggeredNow)
     {
-        bool isScav = (loadBriefingJson().factionName.find("Scav") != std::string::npos);
+        bool isScav = ((getUsaCampaignState().activeTargetIndex >= 0 && isUsaScavFaction(getUsaCampaignState().states[getUsaCampaignState().activeTargetIndex].owner)) || loadBriefingJson().factionName.find("Scav") != std::string::npos);
         {
             static int lastPostProdSec = -1;
             int postSec = static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - combatStartTime).count());
@@ -890,7 +915,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
             }
         }
     }
-    if (!opforTriggeredNow)
+    if (campState.activeSessionIsBaseMode) { return; } if (!opforTriggeredNow)
     {
         for (DROID* psEnemy : apsDroidLists.at(1))
         {
@@ -901,8 +926,8 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
         }
     }
 
-    if (!opforTriggeredNow)
-    if (!opforTriggeredNow)
+    if (campState.activeSessionIsBaseMode) { return; } if (!opforTriggeredNow)
+    if (campState.activeSessionIsBaseMode) { return; } if (!opforTriggeredNow)
     {
         for (DROID* psEnemy : apsDroidLists.at(1))
         {
@@ -918,7 +943,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
             else if (psEnemy->order.type == DORDER_NONE) { orderDroid(psEnemy, DORDER_HOLD, ModeImmediate); }
         }
     }
-    if (!opforTriggeredNow)
+    if (campState.activeSessionIsBaseMode) { return; } if (!opforTriggeredNow)
     {
         int rem = 600 - static_cast<int>(gameTime / GAME_TICKS_PER_SEC);
         if (rem <= 0) { triggerOpforAttackNow(); }
@@ -939,7 +964,7 @@ makeStyledButton(0, ID_USA_INGAME_SAVEEXIT + 4, sx, sy0 + (bh + gap) * 4, bw, bh
             }
             if (rem % 4 == 0)
             {
-                bool scavMode = ((getUsaCampaignState().activeTargetIndex >= 0 && getUsaCampaignState().states[getUsaCampaignState().activeTargetIndex].owner == UsaFaction::SCAV_SYNDICATE) || loadBriefingJson().factionName.find("Scav") != std::string::npos);
+                bool scavMode = ((getUsaCampaignState().activeTargetIndex >= 0 && isUsaScavFaction(getUsaCampaignState().states[getUsaCampaignState().activeTargetIndex].owner)) || loadBriefingJson().factionName.find("Scav") != std::string::npos);
                 addPower(1, 2500);
                 usaProduceOpforUnits(scavMode);
             }

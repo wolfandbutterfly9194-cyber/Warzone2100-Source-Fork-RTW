@@ -1,3 +1,4 @@
+#include "usa_campaign_state.h"
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 2011-2020  Warzone 2100 Project
@@ -2518,6 +2519,7 @@ bool wzapi::addGuideTopic(WZAPI_PARAMS(std::string guideTopicID, optional<int> s
 //--
 bool wzapi::gameOverMessage(WZAPI_PARAMS(bool gameWon, optional<bool> _showBackDrop, optional<bool> _showOutro))
 {
+	if (getUsaCampaignState().activeSessionIsBaseMode) { return true; }
 	int player = context.player();
 	const MESSAGE_TYPE msgType = MSG_MISSION;	// always
 	bool showBackDrop = _showBackDrop.value_or(true);

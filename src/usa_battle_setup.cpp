@@ -214,7 +214,7 @@ void usaApplyNativeBattleSetup()
         }
         bool isScav = isUsaScavFaction(target.owner);
         int enemyCol = (target.owner == UsaFaction::NEW_PARADIGM) ? 1 : 7;
-        setPlayerColour(0, 0);
+        setPlayerColour(0, camp.playerColorIndex);
         setPlayerColour(1, enemyCol);
         setPower(1, isScav ? 15000 : 6000); auto unlockP1 = [](COMPONENT_TYPE t, size_t n) { if (apCompLists[1][t] != nullptr && n > 0) std::memset(apCompLists[1][t], AVAILABLE, n); }; unlockP1(COMP_BODY, asBodyStats.size()); unlockP1(COMP_PROPULSION, asPropulsionStats.size()); unlockP1(COMP_WEAPON, asWeaponStats.size()); unlockP1(COMP_SENSOR, asSensorStats.size()); unlockP1(COMP_ECM, asECMStats.size()); unlockP1(COMP_CONSTRUCT, asConstructStats.size()); unlockP1(COMP_REPAIRUNIT, asRepairStats.size()); unlockP1(COMP_BRAIN, asBrainStats.size());
 
@@ -243,7 +243,7 @@ void usaApplyNativeBattleSetup()
         std::vector<STRUCTURE*> oldS(apsStructLists.at(1).begin(), apsStructLists.at(1).end());
         std::vector<DROID*> oldD(apsDroidLists.at(1).begin(), apsDroidLists.at(1).end());
 
-        bool isWzEditorMap = (strncmp(game.map, "USA_", 4) == 0);
+        bool isWzEditorMap = (strncmp(game.map, "USA_", 4) == 0 || strcmp(game.map, "2p-TMarz") == 0);
         if (isWzEditorMap)
         {
             // Scan all 4 map edges for the largest, flattest, uncontested open beachhead
@@ -384,21 +384,44 @@ void usaApplyNativeBattleSetup()
             ScavGen::generateAll(lzX, lzY, valleyBases);
             if (sentinel && !sentinel->died) removeStruct(sentinel, true);
 
-            // Remove any scavenger structure/derrick spawned on a cliff or unreachable pocket
-            Position lzReachPos(world_coord(lzX) + TILE_UNITS / 2, world_coord(lzY) + TILE_UNITS / 2, 0);
+            // Remove any scavenger structure spawned on cliffs or water (do not use premature fpathCheck before navmesh init)
             std::vector<STRUCTURE*> badScavS;
             for (STRUCTURE* s : apsStructLists.at(1))
             {
                 if (!s || s->died) continue;
                 int sx = map_coord(s->pos.x), sy = map_coord(s->pos.y);
                 MAPTILE* mt = (sx >= 2 && sy >= 2 && sx < mapWidth - 2 && sy < mapHeight - 2) ? mapTile(sx, sy) : nullptr;
-                if (!mt || terrainType(mt) == TER_CLIFFFACE || terrainType(mt) == TER_WATER ||
-                    !fpathCheck(lzReachPos, Position(s->pos.x, s->pos.y, 0), PROPULSION_TYPE_WHEELED))
+                if (!mt || terrainType(mt) == TER_CLIFFFACE || terrainType(mt) == TER_WATER)
                 {
                     badScavS.push_back(s);
                 }
             }
             for (STRUCTURE* s : badScavS) removeStruct(s, true);
+            if (apsStructLists.at(1).empty() && apsDroidLists.at(1).empty())
+            {
+                int fx = origP1X, fy = origP1Y;
+                if (!isFlatCompoundSite(fx, fy, 2))
+                {
+                    for (int r = 2; r < std::max(mapWidth, mapHeight) / 2; r += 2)
+                    {
+                        bool found = false;
+                        for (int dy = -r; dy <= r && !found; dy += 2)
+                        {
+                            for (int dx = -r; dx <= r && !found; dx += 2)
+                            {
+                                int tx = mapWidth / 2 + dx, ty = mapHeight / 2 + dy;
+                                if (std::hypot(tx - lzX, ty - lzY) >= 24.0 && isFlatCompoundSite(tx, ty, 2))
+                                {
+                                    fx = tx; fy = ty; found = true;
+                                }
+                            }
+                        }
+                        if (found) break;
+                    }
+                }
+                spawnNativeStruct("A0BaBaFactory", fx, fy, 1);
+                spawnNativeStruct("A0BaBaBunker", std::min(mapWidth - 6, fx + 3), fy, 1);
+            }
 
             std::vector<FEATURE*> badFeats;
             for (FEATURE* f : apsFeatureList.at(0))
@@ -406,8 +429,7 @@ void usaApplyNativeBattleSetup()
                 if (!f || f->died || !f->psStats || f->psStats->subType != FEAT_OIL_RESOURCE) continue;
                 int fx = map_coord(f->pos.x), fy = map_coord(f->pos.y);
                 MAPTILE* mt = (fx >= 2 && fy >= 2 && fx < mapWidth - 2 && fy < mapHeight - 2) ? mapTile(fx, fy) : nullptr;
-                if (!mt || terrainType(mt) == TER_CLIFFFACE ||
-                    !fpathCheck(lzReachPos, Position(f->pos.x, f->pos.y, 0), PROPULSION_TYPE_WHEELED))
+                if (!mt || terrainType(mt) == TER_CLIFFFACE)
                 {
                     badFeats.push_back(f);
                 }
@@ -422,6 +444,30 @@ void usaApplyNativeBattleSetup()
             spawnNativeStruct("A0LightFactory", origP1X + 3, origP1Y + 2, 1);
             spawnNativeStruct("A0ResearchFacility", origP1X, origP1Y - 4, 1);
         }
+    }
+    else
+    {
+        setPlayerColour(0, camp.playerColorIndex);
+        for (int p = 1; p < MAX_PLAYERS; ++p)
+        {
+            std::vector<STRUCTURE*> remS(apsStructLists.at(p).begin(), apsStructLists.at(p).end());
+            for (STRUCTURE* s : remS) { if (s && !s->died) removeStruct(s, true); }
+            std::vector<DROID*> remD(apsDroidLists.at(p).begin(), apsDroidLists.at(p).end());
+            for (DROID* d : remD) { if (d && !d->died) vanishDroid(d); }
+        }
+    }
+
+    if (camp.activeSessionIsBaseMode || target.code == "MB")
+    {
+        std::vector<FEATURE*> remF;
+        for (FEATURE* f : apsFeatureList.at(0))
+        {
+            int fx = f ? map_coord(f->pos.x) : 0, fy = f ? map_coord(f->pos.y) : 0; bool badOil = (f && f->psStats && f->psStats->subType == FEAT_OIL_RESOURCE && (fx < 4 || fy < 4 || fx >= mapWidth - 4 || fy >= mapHeight - 4 || terrainType(mapTile(fx, fy)) == TER_WATER)); if (f && !f->died && f->psStats && (f->psStats->subType == FEAT_GEN_ARTE || f->psStats->subType == FEAT_OIL_DRUM || badOil))
+            {
+                remF.push_back(f);
+            }
+        }
+        for (FEATURE* f : remF) removeFeature(f);
     }
 
     static const char* starterStructs[] = { "A0CommandCentre", "A0PowerGenerator", "A0ResourceExtractor", "A0LightFactory", "A0ResearchFacility", "A0RepairCentre3", "GuardTower1", "PillBox1", "TankTrapC", "A0HardcreteMk1Wall" };
@@ -439,23 +485,42 @@ void usaApplyNativeBattleSetup()
     }
     for (const auto& t : camp.techs) { if (t.unlocked) grantNativeResearch(t.wzResearchId, 0); }
 
-    if (!target.savedEntities.empty())
+    if (camp.activeSessionIsBaseMode && target.code != "MB")
     {
         std::vector<STRUCTURE*> p0S(apsStructLists.at(0).begin(), apsStructLists.at(0).end());
         for (STRUCTURE* s : p0S) { if (s && !s->died) removeStruct(s, true); }
         std::vector<DROID*> p0D(apsDroidLists.at(0).begin(), apsDroidLists.at(0).end());
         for (DROID* d : p0D) { if (d && !d->died) vanishDroid(d); }
-        int refX = target.savedEntities.front().x;
-        int refY = target.savedEntities.front().y;
+    }
+    if (!target.savedEntities.empty())
+    {
+        bool hasSavedP0 = false, hasSavedP1 = false;
+        for (const auto& ent : target.savedEntities) { if (ent.owner == 0) hasSavedP0 = true; else if (ent.owner == 1) hasSavedP1 = true; }
+        if (hasSavedP0)
+        {
+            std::vector<STRUCTURE*> p0S(apsStructLists.at(0).begin(), apsStructLists.at(0).end());
+            for (STRUCTURE* s : p0S) { if (s && !s->died) removeStruct(s, true); }
+            std::vector<DROID*> p0D(apsDroidLists.at(0).begin(), apsDroidLists.at(0).end());
+            for (DROID* d : p0D) { if (d && !d->died) vanishDroid(d); }
+        }
+        if (hasSavedP1 && !camp.activeSessionIsBaseMode)
+        {
+            std::vector<STRUCTURE*> p1S(apsStructLists.at(1).begin(), apsStructLists.at(1).end());
+            for (STRUCTURE* s : p1S) { if (s && !s->died) removeStruct(s, true); }
+            std::vector<DROID*> p1D(apsDroidLists.at(1).begin(), apsDroidLists.at(1).end());
+            for (DROID* d : p1D) { if (d && !d->died) vanishDroid(d); }
+        }
         for (const auto& ent : target.savedEntities)
         {
-            int tx = std::max(6, std::min(mapWidth - 7, usaBeachheadLzX + (ent.x - refX)));
-            int ty = std::max(6, std::min(mapHeight - 7, usaBeachheadLzY + (ent.y - refY)));
-            if (ent.kind == "STRUCT") spawnNativeStruct(ent.id, tx, ty, 0);
-            else if (ent.kind == "DROID") spawnNativeDroid(ent.name, ent.body, ent.prop, ent.weapon, tx, ty, 0);
+            int ow = (camp.activeSessionIsBaseMode) ? 0 : ent.owner;
+            if (ow != 0 && ow != 1) continue;
+            int tx = std::max(6, std::min(mapWidth - 7, ent.x));
+            int ty = std::max(6, std::min(mapHeight - 7, ent.y));
+            if (ent.kind == "STRUCT") spawnNativeStruct(ent.id, tx, ty, ow);
+            else if (ent.kind == "DROID") spawnNativeDroid(ent.name, ent.body, ent.prop, ent.weapon, tx, ty, ow);
         }
     }
-    else if (camp.activeSessionIsBaseMode)
+    else if (camp.activeSessionIsBaseMode && target.code != "MB")
     {
         std::vector<STRUCTURE*> p0S(apsStructLists.at(0).begin(), apsStructLists.at(0).end());
         for (STRUCTURE* s : p0S) { if (s && !s->died) removeStruct(s, true); }
@@ -464,7 +529,7 @@ void usaApplyNativeBattleSetup()
         spawnNativeDroid("Combat Engineer", "Body1REC", "wheeled01", "Spade1Mk1", lzX, lzY + 2, 0);
         spawnNativeDroid("Combat Engineer", "Body1REC", "wheeled01", "Spade1Mk1", lzX + 2, lzY + 2, 0);
     }
-    if (!camp.activeSessionIsBaseMode && !camp.activeSessionIsDefense)
+    bool isMbFirstDrop = (target.code == "MB" && target.savedEntities.empty()); if ((!camp.activeSessionIsBaseMode && !camp.activeSessionIsDefense) || isMbFirstDrop)
     {
         std::vector<STRUCTURE*> p0S(apsStructLists.at(0).begin(), apsStructLists.at(0).end());
         for (STRUCTURE* s : p0S) { if (s && !s->died) removeStruct(s, true); }
@@ -530,6 +595,38 @@ void usaExportSessionResults(bool playerWon)
             target.savedEntities.push_back(e);
         }
         if (!camp.activeSessionIsBaseMode && playerWon) { target.owner = UsaFaction::THE_PROJECT; camp.power += 500; }
+    }
+    else if (!playerWon)
+    {
+        if (camp.activeSessionIsDefense)
+        {
+            target.owner = UsaFaction::SCAV_SYNDICATE;
+            target.savedEntities.clear();
+        }
+        else if (!camp.activeSessionIsBaseMode)
+        {
+            camp.invasionLoadout.clear();
+            target.savedEntities.clear();
+            for (STRUCTURE* psS : apsStructLists.at(1))
+            {
+                if (!psS || psS->died || psS->status != SS_BUILT) continue;
+                SavedEntity e; e.owner = 1; e.kind = "STRUCT";
+                e.id = psS->pStructureType->id.toUtf8();
+                e.name = psS->pStructureType->name.toUtf8();
+                e.x = map_coord(psS->pos.x); e.y = map_coord(psS->pos.y);
+                target.savedEntities.push_back(e);
+            }
+            for (DROID* psD : apsDroidLists.at(1))
+            {
+                if (!psD || psD->died || psD->droidType == DROID_TRANSPORTER || psD->droidType == DROID_SUPERTRANSPORTER) continue;
+                SavedEntity e; e.owner = 1; e.kind = "DROID"; e.name = psD->aName;
+                e.body = (psD->asBits[COMP_BODY] < asBodyStats.size()) ? asBodyStats[psD->asBits[COMP_BODY]].id.toUtf8() : "Body1REC";
+                e.prop = (psD->asBits[COMP_PROPULSION] < asPropulsionStats.size()) ? asPropulsionStats[psD->asBits[COMP_PROPULSION]].id.toUtf8() : "wheeled01";
+                e.weapon = (psD->numWeaps > 0 && psD->asWeaps[0].nStat < asWeaponStats.size()) ? asWeaponStats[psD->asWeaps[0].nStat].id.toUtf8() : "MG1Mk1";
+                e.x = map_coord(psD->pos.x); e.y = map_coord(psD->pos.y);
+                target.savedEntities.push_back(e);
+            }
+        }
     }
     camp.activeSessionIsBaseMode = false;
     camp.activeSessionIsDefense = false;
