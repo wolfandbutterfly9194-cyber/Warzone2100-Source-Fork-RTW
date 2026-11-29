@@ -49,7 +49,7 @@ namespace
         int wx = world_coord(tileX) + offX;
         int wy = world_coord(tileY) + offY;
         if (TileHasStructure(mapTile(tileX, tileY)) || !validLocation(psStats, Vector2i(wx, wy), dir, player, false)) return nullptr;
-        STRUCTURE* built = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), dir, player, true);
+        STRUCTURE* built = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), dir, player, false);
         if (built != nullptr) { built->rot.direction = dir; built->status = SS_BUILT; built->body = built->structureBody(); }
         return built;
     }
@@ -86,9 +86,9 @@ namespace
                     int ty = std::max(4, std::min(mapHeight - 5, tileY + dy));
                     int wx = world_coord(tx) + TILE_UNITS / 2;
                     int wy = world_coord(ty) + TILE_UNITS / 2;
-                    if (validLocation(psStats, Vector2i(wx, wy), 0, player, false))
+                    if (!TileHasStructure(mapTile(tx, ty)) && !TileHasFeature(mapTile(tx, ty)) && !(player == 0 && id.find("BaBa") != std::string::npos) && validLocation(psStats, Vector2i(wx, wy), 0, player, false))
                     {
-                        STRUCTURE* built = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), 0, player, true);
+                        STRUCTURE* built = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), 0, player, false);
                         if (built != nullptr) { built->status = SS_BUILT; built->body = built->structureBody(); }
                         return built;
                     }
@@ -470,7 +470,67 @@ void usaApplyNativeBattleSetup()
         for (FEATURE* f : remF) removeFeature(f);
     }
 
-    static const char* starterStructs[] = { "A0CommandCentre", "A0PowerGenerator", "A0ResourceExtractor", "A0LightFactory", "A0ResearchFacility", "A0RepairCentre3", "GuardTower1", "PillBox1", "TankTrapC", "A0HardcreteMk1Wall" };
+    // 1. Wipe any map-default structures & components for Player 0 so ONLY exact vanilla campaign start + requested additions exist
+    if (apStructTypeLists[0] != nullptr && numStructureStats > 0)
+    {
+        std::memset(apStructTypeLists[0], UNAVAILABLE, numStructureStats);
+    }
+    auto clearCompList = [](COMPONENT_TYPE t, size_t n) {
+        if (apCompLists[0][t] != nullptr && n > 0)
+            std::memset(apCompLists[0][t], UNAVAILABLE, n);
+    };
+    clearCompList(COMP_BODY, asBodyStats.size());
+    clearCompList(COMP_PROPULSION, asPropulsionStats.size());
+    clearCompList(COMP_WEAPON, asWeaponStats.size());
+    clearCompList(COMP_SENSOR, asSensorStats.size());
+    clearCompList(COMP_ECM, asECMStats.size());
+    clearCompList(COMP_CONSTRUCT, asConstructStats.size());
+    clearCompList(COMP_REPAIRUNIT, asRepairStats.size());
+    clearCompList(COMP_BRAIN, asBrainStats.size());
+
+    // 2. Grant Vanilla Campaign Alpha 1 starting tech (HMG instead of base MG, keeping Twin MG separate) + Light Cannon, Mini-Rocket Pod & requested defenses
+    static const char* starterTech[] = {
+        "R-Wpn-MG3Mk1",
+        "R-Vehicle-Body01",
+        "R-Sys-Spade1Mk1",
+        "R-Vehicle-Prop-Wheels",
+        "R-Wpn-Cannon1Mk1",
+        "R-Wpn-Rocket05-MiniPod",
+        "R-Defense-HardcreteWall",
+        "R-Defense-Pillbox01",
+        "R-Defense-WallTower01",
+        "R-Defense-WallTower02"
+    };
+    for (const char* rid : starterTech)
+    {
+        grantNativeResearch(rid, 0);
+    }
+    if (apCompLists[0][COMP_WEAPON] != nullptr)
+    {
+        int baseMgIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8("MG1Mk1"));
+        if (baseMgIdx >= 0) apCompLists[0][COMP_WEAPON][baseMgIdx] = UNAVAILABLE;
+        int twinMgIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8("MG2Mk1"));
+        if (twinMgIdx >= 0) apCompLists[0][COMP_WEAPON][twinMgIdx] = AVAILABLE;
+    }
+
+    // 3. Re-enforce exact structure availability & build limits (removing any extra structures unlocked by research prerequisites)
+    if (apStructTypeLists[0] != nullptr && numStructureStats > 0)
+    {
+        std::memset(apStructTypeLists[0], UNAVAILABLE, numStructureStats);
+    }
+    static const char* starterStructs[] = {
+        "A0CommandCentre",
+        "A0PowerGenerator",
+        "A0ResourceExtractor",
+        "A0LightFactory",
+        "A0ResearchFacility",
+        "GuardTower1",
+        "A0HardcreteMk1Wall",
+        "A0HardcreteMk1CWall",
+        "PillBox1",
+        "WallTower01",
+        "WallTower02"
+    };
     for (const char* sid : starterStructs)
     {
         for (UDWORD i = 0; i < numStructureStats; ++i)

@@ -266,10 +266,11 @@ addBackdrop();
 addTopForm(false);
 addBottomForm();
 
-addTextButton(FRONTEND_SINGLEPLAYER, FRONTEND_POS3X, FRONTEND_POS3Y, _("Global Reclamation Campaign"), WBUT_TXTCENTRE);
-addTextButton(FRONTEND_OPTIONS, FRONTEND_POS4X, FRONTEND_POS4Y, _("Options"), WBUT_TXTCENTRE);
-addTextButton(FRONTEND_UNITEDITOR, FRONTEND_POS5X, FRONTEND_POS5Y, _("Editor Suite"), WBUT_TXTCENTRE);
-addSideText(FRONTEND_SIDETEXT, FRONTEND_SIDEX, FRONTEND_SIDEY, _("GLOBAL RECLAMATION")); (void)&runHyperlink; (void)&runUpgrdHyperlink; (void)&notifyAboutMissingVideos;
+addTextButton(FRONTEND_SINGLEPLAYER, FRONTEND_POS2X, FRONTEND_POS2Y, _("GLOBAL RECLAMATION CAMPAIGN"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_OPTIONS, FRONTEND_POS3X, FRONTEND_POS3Y, _("OPTIONS"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_UNITEDITOR, FRONTEND_POS4X, FRONTEND_POS4Y, _("EDITOR SUITE"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_QUIT, FRONTEND_POS5X, FRONTEND_POS5Y, _("QUIT"), WBUT_TXTCENTRE);
+(void)&runHyperlink; (void)&runUpgrdHyperlink; (void)&notifyAboutMissingVideos;
 }
 void runContinue()
 {
@@ -737,7 +738,7 @@ static void displayTitleBitmap(WZ_DECL_UNUSED WIDGET *psWidget, WZ_DECL_UNUSED U
 // show warzone logo
 static void displayLogo(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
 {
-	iV_DrawImage2(WzString::fromUtf8("image_fe_logo.png"), xOffset + psWidget->x(), yOffset + psWidget->y(), psWidget->width(), psWidget->height());
+	// Stripped vanilla Warzone 2100 logo for Warzone 2120: Blue Project full-screen title art
 }
 
 
@@ -782,90 +783,62 @@ static void displayTextAt270(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
 // show a text option.
 void displayTextOption(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset)
 {
-	SDWORD			fx, fy, fw;
-	W_BUTTON		*psBut = (W_BUTTON *)psWidget;
-	bool			hilight = false;
-	bool			greyOut = psWidget->UserData || (psBut->getState() & WBUT_DISABLE); // if option is unavailable.
+SDWORD fw, fx, fy;
+W_BUTTON *psBut = (W_BUTTON *)psWidget;
+bool greyOut = psWidget->UserData || (psBut->getState() & WBUT_DISABLE);
 
-	// Any widget using displayTextOption must have its pUserData initialized to a (DisplayTextOptionCache*)
-	assert(psWidget->pUserData != nullptr);
-	DisplayTextOptionCache& cache = *static_cast<DisplayTextOptionCache*>(psWidget->pUserData);
+assert(psWidget->pUserData != nullptr);
+DisplayTextOptionCache& cache = *static_cast<DisplayTextOptionCache*>(psWidget->pUserData);
 
-	iV_fonts fontID = cache.wzText.getFontID();
-	if (fontID == font_count || cache.lastWidgetWidth != psBut->width() || cache.wzText.getText() != psBut->pText)
-	{
-		fontID = psBut->FontID;
-	}
-	cache.wzText.setText(psBut->pText, fontID);
+std::string upperText = psBut->pText.toUtf8();
+for (char& ch : upperText) { ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); }
+WzString wzUpper = WzString::fromUtf8(upperText);
 
-	if (cache.wzText.width() > psBut->width())
-	{
-		// text would exceed the bounds of the button area
-		switch (cache.overflowBehavior)
-		{
-			case DisplayTextOptionCache::OverflowBehavior::ShrinkFont:
-				do {
-					if (fontID == font_small || fontID == font_bar || fontID == font_regular || fontID == font_regular_bold)
-					{
-						break;
-					}
-					auto result = iV_ShrinkFont(fontID);
-					if (!result.has_value())
-					{
-						break;
-					}
-					fontID = result.value();
-					cache.wzText.setText(psBut->pText, fontID);
-				} while (cache.wzText.width() > psBut->width());
-				break;
-			default:
-				break;
-		}
-	}
-	cache.lastWidgetWidth = psBut->width();
+iV_fonts fontID = psBut->FontID;
+cache.wzText.setText(wzUpper, fontID);
+if (cache.wzText.width() > psBut->width() - 28)
+{
+do {
+if (fontID == font_small || fontID == font_bar || fontID == font_regular || fontID == font_regular_bold) break;
+auto result = iV_ShrinkFont(fontID);
+if (!result.has_value()) break;
+fontID = result.value();
+cache.wzText.setText(wzUpper, fontID);
+} while (cache.wzText.width() > psBut->width() - 28);
+}
+cache.lastWidgetWidth = psBut->width();
 
-	if (psBut->isMouseOverWidget()) // if mouse is over text then hilight.
-	{
-		hilight = true;
-	}
+bool hilight = psBut->isMouseOverWidget();
+int bx = xOffset + psWidget->x() + 18;
+int by = yOffset + psWidget->y() + 2;
+int bw = std::max(40, psWidget->width() - 36);
+int bh = std::max(20, psWidget->height() - 4);
+if (!greyOut)
+{
+PIELIGHT fillCol = hilight ? pal_RGBA(22, 48, 72, 235) : pal_RGBA(16, 22, 30, 190);
+PIELIGHT edgeCol = hilight ? pal_RGBA(56, 189, 248, 255) : pal_RGBA(85, 100, 118, 195);
+pie_UniTransBoxFill(bx, by, bx + bw, by + bh, fillCol);
+iV_Box(bx, by, bx + bw, by + bh, edgeCol);
+if (hilight)
+{
+pie_UniTransBoxFill(bx, by, bx + 4, by + bh, pal_RGBA(56, 189, 248, 255));
+pie_UniTransBoxFill(bx + bw - 4, by, bx + bw, by + bh, pal_RGBA(56, 189, 248, 255));
+pie_UniTransBoxFill(bx + 12, by + bh - 2, bx + bw - 12, by + bh, pal_RGBA(56, 189, 248, 210));
+}
+}
 
-	fw = cache.wzText.width();
-	fy = yOffset + psWidget->y() + (psWidget->height() - cache.wzText.lineSize()) / 2 - cache.wzText.aboveBase();
+fw = cache.wzText.width();
+fy = yOffset + psWidget->y() + (psWidget->height() - cache.wzText.lineSize()) / 2 - cache.wzText.aboveBase();
+fx = (psWidget->style & WBUT_TXTCENTRE)
+? (xOffset + psWidget->x() + ((psWidget->width() - fw) / 2))
+: (xOffset + psWidget->x() + 28);
 
-	if (psWidget->style & WBUT_TXTCENTRE)							//check for centering, calculate offset.
-	{
-		fx = xOffset + psWidget->x() + ((psWidget->width() - fw) / 2);
-	}
-	else
-	{
-		fx = xOffset + psWidget->x();
-	}
+PIELIGHT colour = greyOut
+? pal_RGBA(95, 105, 118, 200)
+: (hilight ? pal_RGBA(145, 232, 255, 255) : pal_RGBA(218, 226, 236, 255));
 
-	PIELIGHT colour;
-
-	if (greyOut)														// unavailable
-	{
-		colour = WZCOL_TEXT_DARK;
-	}
-	else															// available
-	{
-		if (hilight)													// hilight
-		{
-			colour = WZCOL_TEXT_BRIGHT;
-		}
-		else if (psWidget->id == FRONTEND_HYPERLINK || psWidget->id == FRONTEND_DONATELINK || psWidget->id == FRONTEND_CHATLINK) // special case for our hyperlink
-		{
-			colour = WZCOL_YELLOW;
-		}
-		else														// don't highlight
-		{
-			colour = WZCOL_TEXT_MEDIUM;
-		}
-	}
-
-	cache.wzText.render(fx, fy, colour);
-
-	return;
+cache.wzText.render(fx + 2, fy + 2, pal_RGBA(4, 8, 14, 235));
+cache.wzText.render(fx, fy, colour);
 }
 
 
@@ -953,7 +926,24 @@ void addBottomForm(bool wide)
 {
 	WIDGET *parent = widgGetFromID(psWScreen, FRONTEND_BACKDROP);
 
-	auto botForm = std::make_shared<IntFormAnimated>();
+	struct Wz2120MenuForm : public W_FORM
+{
+void display(int xOffset, int yOffset) override
+{
+int x0 = xOffset + x();
+int y0 = yOffset + y();
+int x1 = x0 + width();
+int y1 = y0 + height();
+pie_UniTransBoxFill(x0, y0, x1, y1, pal_RGBA(11, 16, 23, 218));
+iV_Box(x0, y0, x1, y1, pal_RGBA(118, 132, 148, 230));
+iV_Box(x0 + 3, y0 + 3, x1 - 3, y1 - 3, pal_RGBA(38, 48, 60, 240));
+pie_UniTransBoxFill(x0 + 18, y0 + 1, x1 - 18, y0 + 4, pal_RGBA(56, 189, 248, 255));
+pie_UniTransBoxFill(x0 + 18, y0 + 4, x1 - 18, y0 + 7, pal_RGBA(56, 189, 248, 75));
+pie_UniTransBoxFill(x0 + 18, y1 - 4, x1 - 18, y1 - 1, pal_RGBA(56, 189, 248, 255));
+pie_UniTransBoxFill(x0 + 18, y1 - 7, x1 - 18, y1 - 4, pal_RGBA(56, 189, 248, 75));
+}
+};
+auto botForm = std::make_shared<Wz2120MenuForm>();
 	parent->attach(botForm);
 	botForm->id = FRONTEND_BOTFORM;
 
