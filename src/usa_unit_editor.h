@@ -13,7 +13,7 @@ struct SuperHeavyBlueprint {
     bool matchChassisScale = true;
     float propScaleX = 1.0f, propScaleY = 1.0f, propScaleZ = 1.0f, propOffsetY = 0.0f, propOffsetZ = 0.0f;
     int numTurrets = 0;
-    SuperHeavyTurretSlot turrets[4];
+    SuperHeavyTurretSlot turrets[12];
     int numExtraHulls = 0;
     ExtraHullSlot extraHulls[4];
     int numExtraProps = 0;

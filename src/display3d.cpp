@@ -1553,7 +1553,25 @@ static void drawTiles(iView *player, LightingData& lightData, LightMap& lightmap
 
 	{
 		WZ_PROFILE_SCOPE(endSceneRenderPass);
-		gfx_api::context::get().endSceneRenderPass();
+		        {
+        extern int usaScavAwarenessSeconds;
+        extern bool usaLzSelectionPending;
+        if (!usaLzSelectionPending && usaScavAwarenessSeconds > 0)
+        {
+            int mins = usaScavAwarenessSeconds / 60;
+            int secs = usaScavAwarenessSeconds % 60;
+            char buf[64];
+            snprintf(buf, sizeof(buf), "SCAV AWARENESS: %02d:%02d", mins, secs);
+            int tw = iV_GetTextWidth(buf, font_medium);
+            int bx = (pie_GetVideoBufferWidth() - tw) / 2;
+            PIELIGHT borderCol = pal_RGBA(255, 190, 60, 255);
+            pie_UniTransBoxFill(bx - 14, 10, bx + tw + 14, 38, pal_RGBA(22, 18, 10, 205));
+            iV_Box(bx - 14, 10, bx + tw + 14, 38, borderCol);
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(buf, static_cast<float>(bx), 29.0f, font_medium);
+        }
+    }
+    gfx_api::context::get().endSceneRenderPass();
 	}
 
 	// Draw the scene to the default framebuffer
@@ -1566,6 +1584,68 @@ static void drawTiles(iView *player, LightingData& lightData, LightMap& lightmap
 		gfx_api::WorldToScreenPSO::get().draw(3, 0);
 		gfx_api::WorldToScreenPSO::get().unbind_vertex_buffers(pScreenTriangleVBO);
 	}
+    {
+        extern bool usaLzSelectionPending;
+        extern int usaLzBoxMinX, usaLzBoxMaxX, usaLzBoxMinY, usaLzBoxMaxY;
+        extern int usaBeachheadLzX, usaBeachheadLzY;
+        static bool lzCamCentered = false; if (!usaLzSelectionPending) lzCamCentered = false; if (usaLzSelectionPending)
+        {
+            if (!lzCamCentered) { playerPos.p.x = world_coord((usaLzBoxMinX + usaLzBoxMaxX) / 2); playerPos.p.z = world_coord((usaLzBoxMinY + usaLzBoxMaxY) / 2); lzCamCentered = true; } auto projTile = [&](int tx, int ty, Vector2i& outPt) -> bool {
+                int wx = world_coord(tx) + TILE_UNITS / 2;
+                int wy = world_coord(ty) + TILE_UNITS / 2;
+                int wz = map_Height(wx, wy) + 16;
+                Vector3i pos(wx, wz, -wy);
+                return pie_RotateProjectWithPerspective(&pos, perspectiveViewMatrix, &outPt) > 0;
+            };
+            PIELIGHT zoneCol = pal_RGBA(60, 255, 130, 255);
+            for (int x = usaLzBoxMinX; x < usaLzBoxMaxX; ++x)
+            {
+                Vector2i a, b;
+                if (projTile(x, usaLzBoxMinY, a) && projTile(x + 1, usaLzBoxMinY, b)) iV_Line(a.x, a.y, b.x, b.y, zoneCol);
+                if (projTile(x, usaLzBoxMaxY, a) && projTile(x + 1, usaLzBoxMaxY, b)) iV_Line(a.x, a.y, b.x, b.y, zoneCol);
+            }
+            for (int y = usaLzBoxMinY; y < usaLzBoxMaxY; ++y)
+            {
+                Vector2i a, b;
+                if (projTile(usaLzBoxMinX, y, a) && projTile(usaLzBoxMinX, y + 1, b)) iV_Line(a.x, a.y, b.x, b.y, zoneCol);
+                if (projTile(usaLzBoxMaxX, y, a) && projTile(usaLzBoxMaxX, y + 1, b)) iV_Line(a.x, a.y, b.x, b.y, zoneCol);
+            }
+            bool inBox = (mouseTileX >= usaLzBoxMinX + 1 && mouseTileX <= usaLzBoxMaxX - 1 &&
+                          mouseTileY >= usaLzBoxMinY + 1 && mouseTileY <= usaLzBoxMaxY - 1);
+            bool passable = inBox && !TileHasStructure(mapTile(mouseTileX, mouseTileY)) &&
+                            (terrainType(mapTile(mouseTileX, mouseTileY)) != TER_WATER && terrainType(mapTile(mouseTileX, mouseTileY)) != TER_CLIFFFACE);
+            if (mouseTileX > 2 && mouseTileX < (int)mapWidth - 3 && mouseTileY > 2 && mouseTileY < (int)mapHeight - 3)
+            {
+                PIELIGHT curCol = passable ? pal_RGBA(120, 255, 220, 255) : pal_RGBA(255, 75, 75, 255);
+                Vector2i c0, c1, c2, c3;
+                if (projTile(mouseTileX - 1, mouseTileY - 1, c0) && projTile(mouseTileX + 2, mouseTileY - 1, c1) &&
+                    projTile(mouseTileX + 2, mouseTileY + 2, c2) && projTile(mouseTileX - 1, mouseTileY + 2, c3))
+                {
+                    iV_Line(c0.x, c0.y, c1.x, c1.y, curCol);
+                    iV_Line(c1.x, c1.y, c2.x, c2.y, curCol);
+                    iV_Line(c2.x, c2.y, c3.x, c3.y, curCol);
+                    iV_Line(c3.x, c3.y, c0.x, c0.y, curCol);
+                }
+            }
+            if ((passable && (mousePressed(MOUSE_LMB) || mouseReleased(MOUSE_LMB))) || keyPressed(KEY_RETURN) || keyPressed(KEY_SPACE))
+            {
+                if (passable)
+                {
+                    usaBeachheadLzX = mouseTileX;
+                    usaBeachheadLzY = mouseTileY;
+                }
+                usaLzSelectionPending = false;
+            }
+            const char* msg = "SELECT TRANSPORT LANDING ZONE INSIDE GREEN PERIMETER (LEFT-CLICK)";
+            int tw = iV_GetTextWidth(msg, font_medium);
+            int bx = (pie_GetVideoBufferWidth() - tw) / 2;
+            pie_UniTransBoxFill(bx - 16, 14, bx + tw + 16, 44, pal_RGBA(10, 24, 18, 210));
+            iV_Box(bx - 16, 14, bx + tw + 16, 44, zoneCol);
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(msg, static_cast<float>(bx), 34.0f, font_medium);
+        }
+    }
+
 }
 
 /// Initialise the fog, skybox and some other stuff

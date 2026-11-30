@@ -2387,7 +2387,7 @@ bool calcDroidMuzzleBaseLocation(const DROID *psDroid, Vector3i *muzzle, int wea
 
 	CHECK_DROID(psDroid);
 
-	extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName; const SuperHeavyBlueprint* psShBp = usaFindSuperHeavyByName(std::string(psDroid->aName)); if (!psShBp && bUsaSimulatorMode && !usaSimulatorClassName.empty()) { psShBp = usaFindSuperHeavyByName(usaSimulatorClassName); } if ((psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) || (psBodyImd && static_cast<size_t>(weapon_slot) < psBodyImd->connectors.size()))
+	extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName; const SuperHeavyBlueprint* psShBp = usaFindSuperHeavyByName(std::string(psDroid->aName)); if (!psShBp && bUsaSimulatorMode && !usaSimulatorClassName.empty()) { psShBp = usaFindSuperHeavyByName(usaSimulatorClassName); } if ((psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) || (psBodyImd && static_cast<size_t>(weapon_slot) < psBodyImd->connectors.size()))
 	{
 		Vector3i barrel(0, 0, 0);
 
@@ -2399,11 +2399,11 @@ bool calcDroidMuzzleBaseLocation(const DROID *psDroid, Vector3i *muzzle, int wea
 		af.RotY(psDroid->rot.direction);
 		af.RotX(psDroid->rot.pitch);
 		af.RotZ(-psDroid->rot.roll);
-		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) { af.Trans(static_cast<int>(psShBp->turrets[weapon_slot].snapX), -static_cast<int>(psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ), static_cast<int>(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY)); } else { af.Trans(psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); }
+		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) { af.Trans(static_cast<int>(psShBp->turrets[weapon_slot].snapX), -static_cast<int>(psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ), static_cast<int>(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY)); } else { af.Trans(psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); }
 
 		*muzzle = (af * barrel).xzy();
 		muzzle->z = -muzzle->z;
-		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) { double rad = (double(psDroid->rot.direction) / 65536.0) * 6.28318530718; double c = std::cos(rad), s = std::sin(rad); double lx = psShBp->turrets[weapon_slot].snapX; double lz = psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ; double trad = (double(uint16_t(psDroid->rot.direction + psDroid->asWeaps[weapon_slot].rot.direction)) / 65536.0) * 6.28318530718; muzzle->x = psDroid->pos.x + int(-lx * c + lz * s + std::sin(trad) * 16.0); muzzle->y = psDroid->pos.y + int(-lx * s - lz * c - std::cos(trad) * 16.0); muzzle->z = psDroid->pos.z + int(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY + 6.0f); }
+		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) { double rad = (double(psDroid->rot.direction) / 65536.0) * 6.28318530718; double c = std::cos(rad), s = std::sin(rad); double lx = psShBp->turrets[weapon_slot].snapX; double lz = psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ; double trad = (double(uint16_t(psDroid->rot.direction + psDroid->asWeaps[weapon_slot].rot.direction)) / 65536.0) * 6.28318530718; muzzle->x = psDroid->pos.x + int(-lx * c + lz * s + std::sin(trad) * 16.0); muzzle->y = psDroid->pos.y + int(-lx * s - lz * c - std::cos(trad) * 16.0); muzzle->z = psDroid->pos.z + int(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY + 6.0f); }
 	}
 	else
 	{
@@ -2424,7 +2424,7 @@ bool calcDroidMuzzleLocation(const DROID *psDroid, Vector3i *muzzle, int weapon_
 
 	CHECK_DROID(psDroid);
 
-	extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName; const SuperHeavyBlueprint* psShBp = usaFindSuperHeavyByName(std::string(psDroid->aName)); if (!psShBp && bUsaSimulatorMode && !usaSimulatorClassName.empty()) { psShBp = usaFindSuperHeavyByName(usaSimulatorClassName); } if ((psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) || (psBodyImd && static_cast<size_t>(weapon_slot) < psBodyImd->connectors.size()))
+	extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName; const SuperHeavyBlueprint* psShBp = usaFindSuperHeavyByName(std::string(psDroid->aName)); if (!psShBp && bUsaSimulatorMode && !usaSimulatorClassName.empty()) { psShBp = usaFindSuperHeavyByName(usaSimulatorClassName); } if ((psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) || (psBodyImd && static_cast<size_t>(weapon_slot) < psBodyImd->connectors.size()))
 	{
 		char debugStr[250], debugLen = 0;  // Each "(%d,%d,%d)" uses up to 34 bytes, for very large values. So 250 isn't exaggerating.
 
@@ -2445,7 +2445,7 @@ bool calcDroidMuzzleLocation(const DROID *psDroid, Vector3i *muzzle, int weapon_
 		af.RotY(psDroid->rot.direction);
 		af.RotX(psDroid->rot.pitch);
 		af.RotZ(-psDroid->rot.roll);
-		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) { af.Trans(static_cast<int>(psShBp->turrets[weapon_slot].snapX), -static_cast<int>(psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ), static_cast<int>(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY)); } else { af.Trans(psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); debugLen += sprintf(debugStr + debugLen, "connect:body[%d]=(%d,%d,%d)", weapon_slot, psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); }
+		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) { af.Trans(static_cast<int>(psShBp->turrets[weapon_slot].snapX), -static_cast<int>(psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ), static_cast<int>(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY)); } else { af.Trans(psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); debugLen += sprintf(debugStr + debugLen, "connect:body[%d]=(%d,%d,%d)", weapon_slot, psBodyImd->connectors[weapon_slot].x, -psBodyImd->connectors[weapon_slot].z, -psBodyImd->connectors[weapon_slot].y); }
 
 		//matrix = the weapon[slot] mount on the body
 		af.RotY(psDroid->asWeaps[weapon_slot].rot.direction);  // +ve anticlockwise
@@ -2480,7 +2480,7 @@ bool calcDroidMuzzleLocation(const DROID *psDroid, Vector3i *muzzle, int weapon_
 
 		*muzzle = (af * barrel).xzy();
 		muzzle->z = -muzzle->z;
-		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(4, psShBp->numTurrets)) { double rad = (double(psDroid->rot.direction) / 65536.0) * 6.28318530718; double c = std::cos(rad), s = std::sin(rad); double lx = psShBp->turrets[weapon_slot].snapX; double lz = psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ; double trad = (double(uint16_t(psDroid->rot.direction + psDroid->asWeaps[weapon_slot].rot.direction)) / 65536.0) * 6.28318530718; muzzle->x = psDroid->pos.x + int(-lx * c + lz * s + std::sin(trad) * 16.0); muzzle->y = psDroid->pos.y + int(-lx * s - lz * c - std::cos(trad) * 16.0); muzzle->z = psDroid->pos.z + int(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY + 6.0f); }
+		if (psShBp && weapon_slot >= 0 && weapon_slot < std::min(12, psShBp->numTurrets)) { double rad = (double(psDroid->rot.direction) / 65536.0) * 6.28318530718; double c = std::cos(rad), s = std::sin(rad); double lx = psShBp->turrets[weapon_slot].snapX; double lz = psShBp->bodyOffsetZ + psShBp->turrets[weapon_slot].snapZ; double trad = (double(uint16_t(psDroid->rot.direction + psDroid->asWeaps[weapon_slot].rot.direction)) / 65536.0) * 6.28318530718; muzzle->x = psDroid->pos.x + int(-lx * c + lz * s + std::sin(trad) * 16.0); muzzle->y = psDroid->pos.y + int(-lx * s - lz * c - std::cos(trad) * 16.0); muzzle->z = psDroid->pos.z + int(psShBp->bodyOffsetY + psShBp->turrets[weapon_slot].snapY + 6.0f); }
 		sprintf(debugStr + debugLen, ",muzzle=(%d,%d,%d)", muzzle->x, muzzle->y, muzzle->z);
 
 		syncDebug("%s", debugStr);

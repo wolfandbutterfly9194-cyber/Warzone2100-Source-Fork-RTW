@@ -1,4 +1,4 @@
-#include "display3d.h"
+﻿#include "display3d.h"
 #include "usa_unit_editor.h"
 extern int usaBeachheadLzX, usaBeachheadLzY;
 #include "usa_battle_setup.h"
@@ -85,23 +85,30 @@ UsaOverworldDesignMode usaOverworldDesignMode = UsaOverworldDesignMode::NONE;
 
 namespace
 {
-    bool overworldDesignStatsLoaded = false;
-
     bool usaEnsureOverworldDesignAssetsInternal()
     {
-        if (overworldDesignStatsLoaded) return true;
+        int b14 = getCompFromID(COMP_BODY, WzString::fromUtf8("Body14SUP"));
+        int w0 = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("wheeled01"));
+        int mg = getCompFromID(COMP_WEAPON, WzString::fromUtf8("MG3Mk1"));
+        bool modelsLoaded = !asBodyStats.empty() && !asPropulsionStats.empty() && !asWeaponStats.empty()
+                         && asBodyStats[0].pIMD != nullptr
+                         && asPropulsionStats[0].pIMD != nullptr
+                         && asWeaponStats[0].pIMD != nullptr
+                         && b14 >= 0 && asBodyStats[b14].pIMD != nullptr
+                         && w0 >= 0 && asPropulsionStats[w0].pIMD != nullptr
+                         && mg >= 0 && asWeaponStats[mg].pIMD != nullptr;
+        if (modelsLoaded) return true;
+
         rebuildSearchPath(mod_multiplay, true);
-        for (int blk = 1; blk <= 4; ++blk) { resReleaseBlockData(blk); } resLoad("wrf/vidmem3.wrf", 1);
+        for (int blk = 1; blk <= 4; ++blk) { resReleaseBlockData(blk); }
+        resLoad("wrf/vidmem3.wrf", 1);
         resLoad("wrf/basic.wrf", 2);
         resLoad("wrf/stats.wrf", 3);
         resLoad("wrf/camres.wrf", 4);
         if (IntImages == nullptr) imageInitBitmaps();
         auto allocList = [](COMPONENT_TYPE t, size_t n) {
-            if (apCompLists[0][t] == nullptr && n > 0)
-            {
-                apCompLists[0][t] = new UBYTE[n];
-                std::memset(apCompLists[0][t], AVAILABLE, n);
-            }
+            if (apCompLists[0][t] == nullptr && n > 0) { apCompLists[0][t] = new UBYTE[n]; }
+            if (apCompLists[0][t] != nullptr && n > 0) { std::memset(apCompLists[0][t], AVAILABLE, n); }
         };
         allocList(COMP_BODY, asBodyStats.size());
         allocList(COMP_PROPULSION, asPropulsionStats.size());
@@ -112,8 +119,7 @@ namespace
         allocList(COMP_REPAIRUNIT, asRepairStats.size());
         allocList(COMP_BRAIN, asBrainStats.size());
         selectedPlayer = 0;
-        overworldDesignStatsLoaded = !asBodyStats.empty();
-        return overworldDesignStatsLoaded;
+        return !asBodyStats.empty();
     }
 }
 
@@ -634,20 +640,130 @@ static void detonateOrphanedScavWalls()
 static bool simAttackActive = false;
 static bool simArenaInitialized = false;
 static int simSpawnSeq = 0;
-void spawnSimScavBatch(bool) {}
+constexpr UDWORD ID_USA_SIM_BAR = 91500;
+constexpr UDWORD ID_USA_SIM_SCAV8 = 91501;
+constexpr UDWORD ID_USA_SIM_SCAV24 = 91502;
+constexpr UDWORD ID_USA_SIM_KILLALL = 91503;
+constexpr UDWORD ID_USA_SIM_LEAVE = 91504;
+
+void spawnSimScavBatch(bool heavyHorde)
+{
+    int count = heavyHorde ? 24 : 8;
+    struct ScavDef { const char* name; const char* body; const char* prop; const char* weap; };
+    static const ScavDef defs[] = {
+        { "Scav Trike", "B4body-sml-trike01", "BaBaProp", "BaBaMG" },
+        { "Scav Buggy", "B3body-sml-buggy01", "BaBaProp", "BaBaMG" },
+        { "Scav Rocket Buggy", "B3bodyRKbuggy01", "BaBaProp", "BabaPitRocket" },
+        { "Scav Cannon Truck", "ScavTruckBody", "BaBaProp", "BaBaCannon" },
+        { "Scav Raider", "B1BaBaPerson01", "BaBaLegs", "BaBaMG" },
+        { "Scav Rocketeer", "B1BaBaPerson01-Ultimate", "BaBaLegs", "BabaPitRocket" }
+    };
+    int baseX = usaBeachheadLzX, baseY = usaBeachheadLzY;
+    DROID* anchor = nullptr;
+    for (DROID* d : apsDroidLists.at(0)) { if (d && !d->died) { anchor = d; baseX = map_coord(d->pos.x); baseY = map_coord(d->pos.y); break; } }
+    int spawnX = std::clamp(baseX + ((baseX < mapWidth / 2) ? 24 : -24), 8, mapWidth - 9);
+    int spawnY = std::clamp(baseY + ((baseY < mapHeight / 2) ? 18 : -18), 8, mapHeight - 9);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& sd = defs[(simSpawnSeq + i) % 6];
+        int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(sd.body));
+        int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(sd.prop));
+        int wIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8(sd.weap));
+        if (bIdx < 0) bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8("Body1REC"));
+        if (pIdx < 0) pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("wheeled01"));
+        if (wIdx < 0) wIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8("MG1Mk1"));
+        if (bIdx < 0 || pIdx < 0) continue;
+        auto tmpl = std::make_unique<DROID_TEMPLATE>();
+        tmpl->name = WzString::fromUtf8(sd.name);
+        tmpl->id = WzString::fromUtf8("SimArenaScav_" + std::to_string(++simSpawnSeq));
+        for (int c = 0; c < DROID_MAXCOMP; ++c) tmpl->asParts[c] = 0;
+        tmpl->asParts[COMP_BODY] = bIdx; tmpl->asParts[COMP_PROPULSION] = pIdx;
+        if (wIdx >= 0) { tmpl->numWeaps = 1; *(tmpl->asWeaps) = wIdx; }
+        tmpl->droidType = droidTemplateType(tmpl.get());
+        if (DROID_TEMPLATE* pt = addTemplate(1, std::move(tmpl)))
+        {
+            int tx = std::clamp(spawnX + (i % 6) * 2 - 5, 4, mapWidth - 5);
+            int ty = std::clamp(spawnY + (i / 6) * 2 - 3, 4, mapHeight - 5);
+            DROID* nd = reallyBuildDroid(pt, Position(world_coord(tx) + TILE_UNITS / 2, world_coord(ty) + TILE_UNITS / 2, 0), 1, false);
+            if (!nd) nd = reallyBuildDroid(pt, Position(world_coord(spawnX) + TILE_UNITS / 2, world_coord(spawnY) + TILE_UNITS / 2, 0), 1, false);
+            if (nd)
+            {
+                addDroid(nd, apsDroidLists);
+                if (anchor) orderDroidObj(nd, DORDER_ATTACK, anchor, ModeImmediate);
+                else orderDroidLoc(nd, DORDER_MOVE, world_coord(baseX) + TILE_UNITS / 2, world_coord(baseY) + TILE_UNITS / 2, ModeImmediate);
+            }
+        }
+    }
+}
+
+void killAllSimEnemies()
+{
+    std::vector<DROID*> enemies;
+    for (int p = 1; p < MAX_PLAYERS; ++p)
+        for (DROID* d : apsDroidLists.at(p))
+            if (d && !d->died) enemies.push_back(d);
+    for (DROID* d : enemies) destroyDroid(d, graphicsTime);
+}
+
+void leaveSimulatorArena()
+{
+    bUsaSimulatorMode = false;
+    bUsaSessionActive = false;
+    bUsaPrebattle = false;
+    simArenaInitialized = false;
+    inGameHudAttached = false;
+    combatTimerStarted = false;
+    PHYSFS_delete("tests/usa_sim.flag");
+    bUsaReturnToEditorAfterSim = true;
+    bUsaEndSimRequest = true;
+}
+
 bool usaLzSelectionPending = false;
 int usaLzBoxMinX = 10, usaLzBoxMaxX = 26, usaLzBoxMinY = 10, usaLzBoxMaxY = 26;
 
 void updateUsaInGameHud()
 {
+    if (!bUsaSimulatorMode && PHYSFS_exists("tests/usa_sim.flag")) { bUsaSimulatorMode = true; }
     if (bUsaSimulatorMode && psWScreen != nullptr)
     {
         if (gameTime < 50 && simArenaInitialized) { simArenaInitialized = false; inGameHudAttached = false; simAttackActive = false; }
         bUsaSessionActive = true;
+        usaLzSelectionPending = false;
+        if (!simArenaInitialized)
+        {
+            usaApplyNativeBattleSetup();
+            playerPos.p.x = world_coord(usaBeachheadLzX);
+            playerPos.p.z = world_coord(usaBeachheadLzY);
+            godMode = true; revealAll(0); setRevealStatus(true); radarPermitted = true; preProcessVisibility();
+            simArenaInitialized = true;
+            combatTimerStarted = true;
+        }
+        if (!inGameHudAttached && psWScreen->psForm != nullptr)
+        {
+            inGameHudAttached = true;
+            int barW = 760, barH = 34, barX = std::max(10, (static_cast<int>(screenWidth) - barW) / 2);
+            W_FORMINIT sForm; sForm.formID = 0; sForm.id = ID_USA_SIM_BAR;
+            sForm.x = static_cast<SWORD>(barX); sForm.y = 8; sForm.width = static_cast<UWORD>(barW); sForm.height = static_cast<UWORD>(barH);
+            widgAddForm(psWScreen, &sForm);
+
+            auto addSimBtn = [&](UDWORD id, int bx, int bw, const char* txt, std::function<void()> cb) {
+                W_BUTINIT bi; bi.formID = ID_USA_SIM_BAR; bi.id = id;
+                bi.x = static_cast<SWORD>(bx); bi.y = 3; bi.width = static_cast<UWORD>(bw); bi.height = 28;
+                bi.pText = txt;
+                if (W_BUTTON* btn = widgAddButton(psWScreen, &bi)) {
+                    btn->addOnClickHandler([cb](W_BUTTON&) { cb(); });
+                }
+            };
+            addSimBtn(ID_USA_SIM_SCAV8,   6,   180, "SPAWN SCAV SQUAD (8)", []() { spawnSimScavBatch(false); });
+            addSimBtn(ID_USA_SIM_SCAV24,  192, 184, "SPAWN SCAV HORDE (24)", []() { spawnSimScavBatch(true); });
+            addSimBtn(ID_USA_SIM_KILLALL, 382, 178, "KILL ALL ENEMIES", []() { killAllSimEnemies(); });
+            addSimBtn(ID_USA_SIM_LEAVE,   566, 188, "LEAVE SIMULATION", []() { leaveSimulatorArena(); });
+        }
+        return;
     }
     if (!bUsaSessionActive || psWScreen == nullptr) return;
 
-    UsaCampaignState& campState = getUsaCampaignState(); if (campState.activeSessionIsBaseMode) { usaLzSelectionPending = false; usaScavAwarenessSeconds = 0; }
+    UsaCampaignState& campState = getUsaCampaignState(); if (bUsaSimulatorMode || campState.activeSessionIsBaseMode) { usaLzSelectionPending = false; usaScavAwarenessSeconds = 0; }
     static bool dropshipUnloaded = false, dropshipDeparted = false;
     static int landedTicks = 0;
     static UDWORD lastShipTick = 0;
@@ -661,7 +777,7 @@ void updateUsaInGameHud()
             if (s && !s->died && s->pStructureType->type != REF_WALL && s->pStructureType->type != REF_WALLCORNER)
                 initialScavCoreStructs.emplace_back(s->pStructureType->id.toUtf8(), map_coord(s->pos.x), map_coord(s->pos.y));
         combatTimerStarted = true; godMode = true; revealAll(0); setRevealStatus(true); radarPermitted = true; preProcessVisibility();
-        if (!campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense)
+        if (!bUsaSimulatorMode && !campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense)
         {
             // Find best safe LZ near empty resource features and >= 26 tiles from enemy structures
             int bestX = usaBeachheadLzX, bestY = usaBeachheadLzY, bestScore = -999999;
@@ -693,7 +809,7 @@ void updateUsaInGameHud()
         else { usaLzSelectionPending = false; }
     }
 
-    if (!campState.activeSessionIsDefense && !dropshipDeparted)
+    if (!bUsaSimulatorMode && !campState.activeSessionIsDefense && !dropshipDeparted)
     {
         DROID* ship = nullptr;
         for (DROID* d : apsDroidLists.at(0))
@@ -813,7 +929,7 @@ void updateUsaInGameHud()
         }
         }
     }
-    if (campState.activeSessionIsBaseMode) return;
+    if (bUsaSimulatorMode || campState.activeSessionIsBaseMode) return;
 
     static UDWORD lastAiTick = 0;
     if (gameTime - lastAiTick < GAME_TICKS_PER_SEC) return;

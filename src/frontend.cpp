@@ -1,4 +1,4 @@
-#include "usa_unit_editor.h"
+﻿#include "usa_unit_editor.h"
 #include "usa_map_gen.h"
 #pragma warning(disable : 4505)
 #include "usa_metagame_bridge.h"
@@ -214,6 +214,8 @@ void usaOpenOptionsMenu() { changeTitleUI(std::make_shared<WzOptionsTitleUI>(wzT
 
 void startEditorSuiteMenu()
 {
+extern bool bUsaSimulatorFromOverworld;
+bUsaSimulatorFromOverworld = false;
 addBackdrop();
 addTopForm(false);
 addBottomForm();
@@ -226,7 +228,21 @@ addMultiBut(psWScreen, FRONTEND_BOTFORM, FRONTEND_QUIT, 10, 10, 30, 29, P_("menu
 
 bool runEditorSuiteMenu()
 {
-	// keep bUsaSimulatorMode active when launching from Editor Suite
+	extern bool bUsaReturnToEditorAfterSim, bUsaSimulatorWasCommandAvatar;
+    if (bUsaReturnToEditorAfterSim)
+    {
+        bUsaReturnToEditorAfterSim = false;
+        if (bUsaSimulatorWasCommandAvatar)
+        {
+            bUsaSimulatorWasCommandAvatar = false;
+            usaOpenCommandUnitEditor();
+        }
+        else
+        {
+            usaOpenUnitEditor();
+        }
+    }
+    // keep bUsaSimulatorMode active when launching from Editor Suite
 if (usaIsMapGenOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleMapGenClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleMapGenClick(mouseX(), mouseY(), true); } usaUpdateAndDrawMapGen(); return true; }
 if (usaIsUnitEditorOpen())
 {
@@ -249,8 +265,14 @@ case FRONTEND_BOTFORM + 55:
 usaOpenMapGen();
 break;
 case FRONTEND_QUIT:
+{
+extern bool bUsaPrebattle, bUsaSimulatorMode, bUsaStripVanillaLobby;
+bUsaPrebattle = false;
+bUsaSimulatorMode = false;
+bUsaStripVanillaLobby = false;
 changeTitleMode(TITLE);
 break;
+}
 default:
 break;
 }
@@ -260,6 +282,11 @@ return true;
 
 void startTitleMenu()
 {
+extern bool bUsaSimulatorMode, bUsaStripVanillaLobby;
+if (!PHYSFS_exists("tests/usa_sim.flag")) {
+    bUsaSimulatorMode = false;
+    bUsaStripVanillaLobby = false;
+}
 intRemoveReticule();
 
 addBackdrop();
@@ -287,7 +314,22 @@ bool runTitleMenu()
 		bUsaPrebattle = true;
 	}
 
-    extern bool bUsaReturnToEditorAfterSim; if (bUsaReturnToEditorAfterSim) { bUsaReturnToEditorAfterSim = false; usaOpenUnitEditor(); changeTitleMode(EDITORSUITE); return true; } if (usaIsMapGenOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleMapGenClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleMapGenClick(mouseX(), mouseY(), true); } usaUpdateAndDrawMapGen(); return true; }
+    extern bool bUsaReturnToEditorAfterSim, bUsaSimulatorWasCommandAvatar, bUsaSimulatorFromOverworld, bUsaSimulatorMode, bUsaStripVanillaLobby;
+    if (bUsaReturnToEditorAfterSim) {
+        bUsaSimulatorMode = false;
+        bUsaStripVanillaLobby = false;
+        if (bUsaSimulatorFromOverworld) {
+            bUsaReturnToEditorAfterSim = false;
+            bUsaSimulatorWasCommandAvatar = false;
+            bUsaPrebattle = true;
+            usaOpenCommandUnitEditor();
+        } else {
+            bUsaPrebattle = false;
+            changeTitleMode(EDITORSUITE);
+        }
+        return true;
+    }
+    if (usaIsMapGenOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleMapGenClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleMapGenClick(mouseX(), mouseY(), true); } usaUpdateAndDrawMapGen(); return true; }
 if (usaIsUnitEditorOpen()) { if (mousePressed(MOUSE_LMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), false); } else if (mousePressed(MOUSE_RMB)) { usaHandleUnitEditorClick(mouseX(), mouseY(), true); } usaUpdateAndDrawUnitEditor(); return true; }
 	if (bUsaPrebattle)
 	{

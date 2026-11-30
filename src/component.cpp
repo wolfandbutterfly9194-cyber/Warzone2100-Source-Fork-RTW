@@ -701,7 +701,7 @@ if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMa
 			/* Double check that the weapon droid actually has any */
                     if (psShBp && psShBp->numTurrets > 0)
                     {
-                        for (int t = 0; t < std::min(4, psShBp->numTurrets); ++t)
+                        for (int t = 0; t < std::min(12, psShBp->numTurrets); ++t)
                         {
                             int wStat = getCompFromID(COMP_WEAPON, WzString::fromUtf8(psShBp->turrets[t].weaponId));
                             if (wStat < 0) continue;

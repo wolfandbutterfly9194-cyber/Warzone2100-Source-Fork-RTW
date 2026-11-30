@@ -1,4 +1,4 @@
-#include <fstream>
+﻿#include <fstream>
 #include "wzmapgen_ffi.h"
 extern bool bUsaSimulatorMode;
 #include <array>
@@ -404,7 +404,7 @@ bool runUsaOverworldUi()
             if (hitRect(mx, my, bx0, static_cast<int>(270 * sy), bw, bh)) { camp.loadFromPhysfs(); systemMenuOpen = false; overworldStatus = "Campaign loaded from usa_campaign_save.txt."; return true; }
             if (hitRect(mx, my, bx0, static_cast<int>(320 * sy), bw, bh)) { systemMenuOpen = false; usaOpenOptionsMenu(); return true; }
             if (hitRect(mx, my, bx0, static_cast<int>(370 * sy), bw, bh)) { camp.initDefault(); camp.saveToPhysfs(); systemMenuOpen = false; overworldStatus = "Started fresh Global Reclamation Campaign."; return true; }
-            if (hitRect(mx, my, bx0, static_cast<int>(420 * sy), bw, bh)) { systemMenuOpen = false; bUsaSimulatorMode = false; PHYSFS_delete("tests/usa_sim.flag"); bUsaPrebattle = false; startTitleMenu(); return false; }
+            if (hitRect(mx, my, bx0, static_cast<int>(420 * sy), bw, bh)) { systemMenuOpen = false; bUsaSimulatorMode = false; PHYSFS_delete("tests/usa_sim.flag"); bUsaPrebattle = false; bUsaSessionActive = false; bUsaStripVanillaLobby = false; changeTitleMode(TITLE); return false; }
             if (hitRect(mx, my, bx0, static_cast<int>(480 * sy), bw, bh)) { systemMenuOpen = false; return true; }
             return true;
         }
@@ -521,7 +521,7 @@ bool runUsaOverworldUi()
             }
             if (hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)))
             {
-                extern void usaOpenCommandUnitEditor(); usaOpenCommandUnitEditor();
+                extern bool bUsaSimulatorFromOverworld; bUsaSimulatorFromOverworld = true; extern void usaOpenCommandUnitEditor(); usaOpenCommandUnitEditor();
                 overworldStatus = "Opened Dragon Command General 3D Designer (ESC or Store to return).";
                 return true;
             }

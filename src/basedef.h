@@ -73,7 +73,7 @@ struct SIMPLE_OBJECT
 	uint32_t        time;                           ///< Game time of given space-time position.
 };
 
-#define MAX_WEAPONS 4
+#define MAX_WEAPONS 12
 
 enum OBJECT_FLAG
 {

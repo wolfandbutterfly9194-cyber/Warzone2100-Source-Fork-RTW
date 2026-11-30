@@ -1,4 +1,4 @@
-#include "usa_campaign_state.h"
+﻿#include "usa_campaign_state.h"
 extern bool bUsaSessionActive;
 /*
 	This file is part of Warzone 2100.
@@ -929,7 +929,28 @@ static void stopGameLoop()
 		if (gameLoopStatus != GAMECODE_LOADGAME)
 		{
 			game.modHashes.clear(); // must clear this before calling levReleaseAll so that when search paths are reloaded we don't reload mods downloaded for the last game (or loaded for the last replay)
-			extern bool bUsaPrebattle; extern void usaResetPrebattleScreen(); extern void usaExportSessionResults(bool playerWon); if (bUsaSessionActive) { bool wonBattle = getUsaCampaignState().activeSessionIsBaseMode ? true : false; usaExportSessionResults(wonBattle); bUsaSessionActive = false; bUsaPrebattle = true; usaResetPrebattleScreen(); }
+			extern bool bUsaPrebattle; extern void usaResetPrebattleScreen(); extern void usaExportSessionResults(bool playerWon); extern bool bUsaSimulatorMode, bUsaReturnToEditorAfterSim, bUsaStripVanillaLobby, bUsaPrebattle;
+if (bUsaSessionActive || bUsaSimulatorMode)
+{
+if (bUsaSimulatorMode)
+{
+bUsaSimulatorMode = false;
+bUsaSessionActive = false;
+bUsaPrebattle = false;
+bUsaStripVanillaLobby = false;
+bUsaReturnToEditorAfterSim = true;
+PHYSFS_delete("tests/usa_sim.flag");
+usaResetPrebattleScreen();
+}
+else
+{
+bool wonBattle = getUsaCampaignState().activeSessionIsBaseMode ? true : false;
+usaExportSessionResults(wonBattle);
+bUsaSessionActive = false;
+bUsaPrebattle = true;
+usaResetPrebattleScreen();
+}
+}
                         if (!levReleaseAll())
 			{
 				debug(LOG_ERROR, "levReleaseAll failed!");
