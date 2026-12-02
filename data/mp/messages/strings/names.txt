@@ -875,3 +875,6 @@ R-Comp-CommandTurret04			_("Command Turret IV")
 
 
 // new features by Mysteryem
+
+/* Custom Mod Entries */
+Body_SequelMk1	"Vanguard MBT Chassis"

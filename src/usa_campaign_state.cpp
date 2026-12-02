@@ -1,4 +1,4 @@
-#include "usa_campaign_state.h"
+﻿#include "usa_campaign_state.h"
 #include "lib/framework/frame.h"
 #include "lib/framework/physfs_ext.h"
 #include <algorithm>
@@ -335,3 +335,18 @@ bool UsaCampaignState::loadFromPhysfs()
     }
     for (auto& st : const_cast<std::vector<Territory>&>(states)) { if (st.code != "MB" && (st.wzMap == "Sk-HighGround" || st.wzMap.empty())) { st.wzMap = (st.code == "OR" || st.code == "WA" || st.code == "CO" || st.code == "WY" || st.code == "MT" || st.code == "ID" || st.code == "MN" || st.code == "ME") ? "Sk-HighGround" : ((st.code == "NY" || st.code == "NJ" || st.code == "PA" || st.code == "MA" || st.code == "IL" || st.code == "OH" || st.code == "MI" || st.code == "VA") ? "Sk-HighGround" : "Sk-HighGround"); } } return true;
 }
+
+namespace { uint32_t gHeroSalvoEndMs = 0; uint32_t gHeroSalvoCooldownEndMs = 0; }
+int usaGetHeroXpForNextLevel(int level) { int lv = std::max(1, std::min(100, level)); return 160 + lv * 50 + lv * lv * 5; }
+void usaAwardHeroKillXp(int victimMaxHp, bool isStructure) {
+    UsaGeneralState& g = getUsaCampaignState().general;
+    if (g.heroLevel >= 100) { g.heroLevel = 100; g.heroXp = 0; return; }
+    int xpGain = std::max(10, std::min(45, 10 + std::max(0, victimMaxHp) / 45 + (isStructure ? 8 : 0)));
+    g.heroXp += xpGain;
+    while (g.heroLevel < 100) { int req = usaGetHeroXpForNextLevel(g.heroLevel); if (g.heroXp < req) break; g.heroXp -= req; g.heroLevel++; g.statPoints += 2; }
+    if (g.heroLevel >= 100) { g.heroLevel = 100; g.heroXp = 0; }
+}
+bool usaIsHeroSalvoActive(uint32_t nowMs) { return gHeroSalvoEndMs > nowMs && (gHeroSalvoEndMs - nowMs) <= 30000u; }
+float usaGetHeroSalvoRemainingSec(uint32_t nowMs) { return usaIsHeroSalvoActive(nowMs) ? static_cast<float>(gHeroSalvoEndMs - nowMs) / 1000.0f : 0.0f; }
+float usaGetHeroSalvoCooldownSec(uint32_t nowMs) { return (gHeroSalvoCooldownEndMs > nowMs && (gHeroSalvoCooldownEndMs - nowMs) <= 60000u) ? static_cast<float>(gHeroSalvoCooldownEndMs - nowMs) / 1000.0f : 0.0f; }
+void usaActivateHeroSalvo(uint32_t nowMs) { if (usaGetHeroSalvoCooldownSec(nowMs) <= 0.0f) { gHeroSalvoEndMs = nowMs + 30000u; gHeroSalvoCooldownEndMs = nowMs + 45000u; } }

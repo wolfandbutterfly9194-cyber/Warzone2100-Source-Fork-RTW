@@ -1,4 +1,6 @@
-﻿#include "display3d.h"
+﻿#include <array>
+#include "projectile.h"
+#include "display3d.h"
 #include "usa_unit_editor.h"
 extern int usaBeachheadLzX, usaBeachheadLzY;
 #include "usa_battle_setup.h"
@@ -721,8 +723,127 @@ void leaveSimulatorArena()
 bool usaLzSelectionPending = false;
 int usaLzBoxMinX = 10, usaLzBoxMaxX = 26, usaLzBoxMinY = 10, usaLzBoxMaxY = 26;
 
+namespace
+{
+    int gHeroHudTab = 0;
+    enum : UDWORD { ID_USA_HERO_DOCK = 994100, ID_USA_HERO_BTN_SKILLS = 994101, ID_USA_HERO_BTN_STATS = 994102, ID_USA_HERO_PANEL = 994110, ID_USA_HERO_SKILL_SALVO = 994111, ID_USA_HERO_STAT_BASE = 994120 };
+    DROID* usaFindSelectedHeroGeneral() {
+        if (apsDroidLists.empty()) return nullptr;
+        for (DROID* d : apsDroidLists.at(0)) {
+            if (!d || d->died || !d->selected) continue;
+            const BODY_STATS* bs = d->getBodyStats();
+            if ((bs && bs->id == "Body14SUP") || std::strcmp(d->aName, "Command Avatar") == 0 || std::strcmp(d->aName, "Supreme Commander (Dragon HQ)") == 0) return d;
+        }
+        return nullptr;
+    }
+    void usaDrawHeroDockForm(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset) {
+        int dx = static_cast<int>(psWidget->x() + xOffset), dy = static_cast<int>(psWidget->y() + yOffset);
+        pie_UniTransBoxFill(dx, dy, dx + psWidget->width(), dy + psWidget->height(), pal_RGBA(10, 26, 52, 165));
+        iV_Box(dx, dy, dx + psWidget->width(), dy + psWidget->height(), pal_RGBA(70, 175, 255, 225));
+        UsaGeneralState& gs = getUsaCampaignState().general;
+        int reqXp = usaGetHeroXpForNextLevel(gs.heroLevel);
+        std::string hdr = (gs.statPoints > 0)
+            ? ("LVL " + std::to_string(gs.heroLevel) + "  [+" + std::to_string(gs.statPoints) + " PTS]")
+            : ("LVL " + std::to_string(gs.heroLevel) + " (" + std::to_string(gs.heroXp) + "/" + std::to_string(reqXp) + " XP)");
+        iV_SetTextColour(gs.statPoints > 0 ? pal_RGBA(255, 220, 90, 255) : pal_RGBA(150, 225, 255, 255));
+        iV_DrawText(hdr.c_str(), dx + 6, dy + 13, font_small);
+    }
+    void usaDrawHeroPanelForm(WIDGET *psWidget, UDWORD xOffset, UDWORD yOffset) {
+        int panX = static_cast<int>(psWidget->x() + xOffset), panY = static_cast<int>(psWidget->y() + yOffset);
+        pie_UniTransBoxFill(panX, panY, panX + psWidget->width(), panY + psWidget->height(), pal_RGBA(10, 26, 52, 170));
+        iV_Box(panX, panY, panX + psWidget->width(), panY + psWidget->height(), pal_RGBA(70, 175, 255, 230));
+        DROID* hero = usaFindSelectedHeroGeneral(); if (!hero) return;
+        UsaGeneralState& gs = getUsaCampaignState().general;
+        if (gHeroHudTab == 1) {
+            bool act = usaIsHeroSalvoActive(gameTime); float rem = usaGetHeroSalvoRemainingSec(gameTime), cd = usaGetHeroSalvoCooldownSec(gameTime);
+            iV_SetTextColour(pal_RGBA(255, 115, 115, 255)); iV_DrawText("SKILL: RAPID FIRE SALVO (+200% BASE ROF / 30s)", panX + 10, panY + 18, font_small);
+            std::string stLine = act ? ("STATUS: ACTIVE - " + std::to_string(static_cast<int>(rem * 10.0f) / 10) + "." + std::to_string(static_cast<int>(rem * 10.0f) % 10) + "s REMAINING")
+                : (cd > 0.0f ? ("STATUS: COOLDOWN - " + std::to_string(static_cast<int>(cd * 10.0f) / 10) + "." + std::to_string(static_cast<int>(cd * 10.0f) % 10) + "s")
+                             : "STATUS: READY (30s DURATION / 45s CD)");
+            iV_SetTextColour(act ? pal_RGBA(255, 90, 90, 255) : pal_RGBA(190, 230, 255, 255)); iV_DrawText(stLine.c_str(), panX + 10, panY + 38, font_small);
+        } else if (gHeroHudTab == 2) {
+            std::string topTxt = "GENERAL STATS (LVL " + std::to_string(gs.heroLevel) + ") | UNSPENT PTS: " + std::to_string(gs.statPoints);
+            iV_SetTextColour(pal_RGBA(255, 220, 95, 255)); iV_DrawText(topTxt.c_str(), panX + 10, panY + 18, font_small);
+            int kinArm = bodyArmour(*hero->getBodyStats(), hero->player, WC_KINETIC) + gs.ptsArmor * 4, totalDmg = 0;
+            float maxRng = 0.0f, totalRof = 0.0f; bool salvoOn = usaIsHeroSalvoActive(gameTime);
+            float rofMult = 1.0f + 0.05f * gs.ptsRof + (salvoOn ? 2.0f : 0.0f), dmgMult = 1.0f + 0.06f * gs.ptsDamage;
+            for (unsigned w = 0; w < hero->numWeaps; ++w) {
+                if ((*(hero->asWeaps + w)).nStat == 0) continue;
+                const WEAPON_STATS& ws = asWeaponStats.at((*(hero->asWeaps + w)).nStat);
+                totalDmg += static_cast<int>(weaponDamage(ws, hero->player) * dmgMult);
+                maxRng = std::max(maxRng, static_cast<float>(proj_GetLongRange(ws, hero->player) + gs.ptsRange * (TILE_UNITS / 2)) / static_cast<float>(TILE_UNITS));
+                totalRof += (60.0f * static_cast<float>(GAME_TICKS_PER_SEC) / static_cast<float>(std::max<unsigned>(1u, weaponFirePause(ws, hero->player)))) * rofMult;
+            }
+            float spd = static_cast<float>(hero->baseSpeed) / static_cast<float>(TILE_UNITS);
+            std::array<const char*, 6> labels = {{ "HULLPOINTS", "ARMOR", "DAMAGE", "RANGE", "ROF", "SPEED" }};
+            std::array<std::string, 6> vals = {{
+                std::to_string(hero->body) + "/" + std::to_string(hero->originalBody),
+                std::to_string(kinArm),
+                std::to_string(totalDmg),
+                std::to_string(static_cast<int>(maxRng * 10.0f) / 10) + "." + std::to_string(static_cast<int>(maxRng * 10.0f) % 10),
+                std::to_string(static_cast<int>(totalRof)) + "/m",
+                std::to_string(static_cast<int>(spd * 100.0f) / 100) + "." + std::to_string((static_cast<int>(spd * 100.0f) % 100) / 10) + std::to_string(static_cast<int>(spd * 100.0f) % 10)
+            }};
+            std::array<float, 6> ratios = {{ std::min(1.0f, hero->originalBody / 15000.0f), std::min(1.0f, kinArm / 220.0f), std::min(1.0f, totalDmg / 2500.0f), std::min(1.0f, maxRng / 32.0f), std::min(1.0f, totalRof / 900.0f), std::min(1.0f, spd / 4.5f) }};
+            for (int r = 0; r < 6; ++r) {
+                int ry = panY + 30 + r * 28, bx = panX + 162, bw = 134, bh = 12, fw = static_cast<int>(bw * ratios.at(r));
+                iV_SetTextColour(pal_RGBA(185, 225, 255, 255)); iV_DrawText(labels.at(r), panX + 10, ry + 15, font_small);
+                iV_SetTextColour(pal_RGBA(255, 255, 255, 255)); iV_DrawText(vals.at(r).c_str(), panX + 94, ry + 15, font_small);
+                pie_UniTransBoxFill(bx, ry + 5, bx + bw, ry + 5 + bh, pal_RGBA(8, 20, 42, 185));
+                if (fw > 0) pie_UniTransBoxFill(bx, ry + 5, bx + fw, ry + 5 + bh, (r == 4 && salvoOn) ? pal_RGBA(255, 70, 70, 235) : pal_RGBA(60, 195, 255, 235));
+                iV_Box(bx, ry + 5, bx + bw, ry + 5 + bh, pal_RGBA(95, 185, 255, 220));
+            }
+        }
+    }    void usaRenderHeroGeneralSelectionHud() {
+        if (psWScreen == nullptr || psWScreen->psForm == nullptr) return;
+        DROID* hero = usaFindSelectedHeroGeneral();
+        if (hero == nullptr || (hero->sDisplay.screenX <= 0 && hero->sDisplay.screenY <= 0)) {
+            if (widgGetFromID(psWScreen, ID_USA_HERO_DOCK) != nullptr) widgDelete(psWScreen, ID_USA_HERO_DOCK);
+            if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) != nullptr) widgDelete(psWScreen, ID_USA_HERO_PANEL);
+            return;
+        }
+        int dockW = 168, dockH = 44;
+        int dockX = std::max(8, std::min<int>(static_cast<int>(screenWidth) - dockW - 8, hero->sDisplay.screenX + std::max(18, static_cast<int>(hero->sDisplay.screenR)) + 12));
+        int dockY = std::max(46, std::min<int>(static_cast<int>(screenHeight) - dockH - 8, hero->sDisplay.screenY - 22));
+        if (widgGetFromID(psWScreen, ID_USA_HERO_DOCK) == nullptr) {
+            W_FORMINIT df; df.formID = 0; df.id = ID_USA_HERO_DOCK; df.x = static_cast<SWORD>(dockX); df.y = static_cast<SWORD>(dockY); df.width = static_cast<UWORD>(dockW); df.height = static_cast<UWORD>(dockH);
+            df.pDisplay = usaDrawHeroDockForm;
+            widgAddForm(psWScreen, &df);
+            W_BUTINIT bSk; bSk.formID = ID_USA_HERO_DOCK; bSk.id = ID_USA_HERO_BTN_SKILLS; bSk.x = 2; bSk.y = 18; bSk.width = 78; bSk.height = 24; bSk.pText = "Skills";
+            if (W_BUTTON* btn = widgAddButton(psWScreen, &bSk)) btn->addOnClickHandler([](W_BUTTON&) { gHeroHudTab = (gHeroHudTab == 1) ? 0 : 1; });
+            W_BUTINIT bSt; bSt.formID = ID_USA_HERO_DOCK; bSt.id = ID_USA_HERO_BTN_STATS; bSt.x = 84; bSt.y = 18; bSt.width = 82; bSt.height = 24; bSt.pText = "Stats";
+            if (W_BUTTON* btn = widgAddButton(psWScreen, &bSt)) btn->addOnClickHandler([](W_BUTTON&) { gHeroHudTab = (gHeroHudTab == 2) ? 0 : 2; });
+        } else if (WIDGET* wDock = widgGetFromID(psWScreen, ID_USA_HERO_DOCK)) { wDock->move(dockX, dockY); }
+        if (gHeroHudTab == 0) { if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) != nullptr) widgDelete(psWScreen, ID_USA_HERO_PANEL); return; }
+        static int builtTab = 0;
+        int panW = (gHeroHudTab == 1) ? 286 : 340, panH = (gHeroHudTab == 1) ? 94 : 212;
+        int panX = std::max(8, std::min<int>(static_cast<int>(screenWidth) - panW - 8, dockX));
+        int panY = (dockY + dockH + panH + 8 <= static_cast<int>(screenHeight)) ? (dockY + dockH + 4) : std::max(46, dockY - panH - 4);
+        if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) == nullptr || builtTab != gHeroHudTab) {
+            if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) != nullptr) widgDelete(psWScreen, ID_USA_HERO_PANEL);
+            builtTab = gHeroHudTab;
+            W_FORMINIT pf; pf.formID = 0; pf.id = ID_USA_HERO_PANEL; pf.x = static_cast<SWORD>(panX); pf.y = static_cast<SWORD>(panY); pf.width = static_cast<UWORD>(panW); pf.height = static_cast<UWORD>(panH);
+            pf.pDisplay = usaDrawHeroPanelForm;
+            widgAddForm(psWScreen, &pf);
+            if (gHeroHudTab == 1) {
+                W_BUTINIT sb; sb.formID = ID_USA_HERO_PANEL; sb.id = ID_USA_HERO_SKILL_SALVO; sb.x = 10; sb.y = 54; sb.width = panW - 20; sb.height = 28; sb.pText = "ACTIVATE: RAPID FIRE SALVO";
+                if (W_BUTTON* btn = widgAddButton(psWScreen, &sb)) btn->addOnClickHandler([](W_BUTTON&) { usaActivateHeroSalvo(gameTime); });
+            } else if (gHeroHudTab == 2) {
+                for (int s = 0; s < 6; ++s) {
+                    W_BUTINIT pb; pb.formID = ID_USA_HERO_PANEL; pb.id = ID_USA_HERO_STAT_BASE + s; pb.x = panW - 34; pb.y = 28 + s * 28; pb.width = 24; pb.height = 22; pb.pText = "+";
+                    if (W_BUTTON* btn = widgAddButton(psWScreen, &pb)) btn->addOnClickHandler([s](W_BUTTON&) {
+                        UsaGeneralState& st = getUsaCampaignState().general; if (st.statPoints <= 0) return; st.statPoints--;
+                        if (s == 0) st.ptsHp++; else if (s == 1) st.ptsArmor++; else if (s == 2) st.ptsDamage++; else if (s == 3) st.ptsRange++; else if (s == 4) st.ptsRof++; else if (s == 5) st.ptsSpeed++;
+                        if (!bUsaSimulatorMode) getUsaCampaignState().saveToPhysfs();
+                    });
+                }
+            }
+        } else if (WIDGET* wPan = widgGetFromID(psWScreen, ID_USA_HERO_PANEL)) { wPan->move(panX, panY); }
+    }
+}
 void updateUsaInGameHud()
 {
+    usaRenderHeroGeneralSelectionHud();
     if (!bUsaSimulatorMode && PHYSFS_exists("tests/usa_sim.flag")) { bUsaSimulatorMode = true; }
     if (bUsaSimulatorMode && psWScreen != nullptr)
     {

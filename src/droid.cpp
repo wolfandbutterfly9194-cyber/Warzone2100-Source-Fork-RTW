@@ -1,4 +1,4 @@
-/*
+﻿/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project
@@ -860,6 +860,13 @@ void _syncDebugDroid(const char *function, DROID const *psDroid, char ch)
 }
 
 /* The main update routine for all droids */
+#include "usa_campaign_state.h"
+static bool usaIsHeroGeneralDroid(const DROID *psDroid) {
+    if (!psDroid || psDroid->player != 0) return false;
+    const BODY_STATS *bs = psDroid->getBodyStats();
+    if (bs && bs->id == "Body14SUP") return true;
+    return std::strcmp(psDroid->aName, "Command Avatar") == 0 || std::strcmp(psDroid->aName, "Supreme Commander (Dragon HQ)") == 0;
+}
 void droidUpdate(DROID *psDroid)
 {
 	Vector3i        dv;
@@ -879,7 +886,18 @@ void droidUpdate(DROID *psDroid)
 	}
 #endif
 
-	syncDebugDroid(psDroid, '<');
+syncDebugDroid(psDroid, '<');
+if (usaIsHeroGeneralDroid(psDroid)) {
+const UsaGeneralState& gs = getUsaCampaignState().general;
+DROID_TEMPLATE sHeroTmpl; templateSetParts(psDroid, &sHeroTmpl);
+UDWORD targetMaxHp = calcDroidBaseBody(psDroid) + static_cast<UDWORD>(gs.ptsHp * 120);
+if (psDroid->originalBody != targetMaxHp) {
+UDWORD diff = (targetMaxHp > psDroid->originalBody) ? (targetMaxHp - psDroid->originalBody) : 0;
+psDroid->originalBody = targetMaxHp;
+psDroid->body = std::min(psDroid->originalBody, psDroid->body + diff);
+}
+psDroid->baseSpeed = static_cast<UDWORD>(calcDroidBaseSpeed(&sHeroTmpl, psDroid->weight, psDroid->player) * (1.0f + 0.04f * gs.ptsSpeed));
+}
 
 	if (psDroid->flags.test(OBJECT_FLAG_DIRTY))
 	{
@@ -2502,6 +2520,7 @@ struct rankMap
 	const char  *name;           // name of this rank
 };
 
+
 unsigned int getDroidLevel(unsigned int experience, uint8_t player, uint8_t brainComponent)
 {
 	unsigned int numKills = experience / 65536;
@@ -2524,6 +2543,7 @@ unsigned int getDroidLevel(unsigned int experience, uint8_t player, uint8_t brai
 
 unsigned int getDroidLevel(const DROID *psDroid)
 {
+	if (usaIsHeroGeneralDroid(psDroid)) { return 0; }
 	// Sensors will use the first non-null brain component for ranks
 	return getDroidLevel(psDroid->experience, psDroid->player, (psDroid->droidType != DROID_SENSOR) ? psDroid->asBits[COMP_BRAIN] : 1);
 }
@@ -2547,6 +2567,7 @@ UDWORD getDroidEffectiveLevel(const DROID *psDroid, bool commanderDistanceCheck)
 
 const char *getDroidLevelName(const DROID *psDroid)
 {
+	if (usaIsHeroGeneralDroid(psDroid)) { static char b[32]; std::snprintf(b, sizeof(b), "LVL %d", getUsaCampaignState().general.heroLevel); return b; }
 	const BRAIN_STATS *psStats = psDroid->getBrainStats();
 	return PE_("rank", psStats->rankNames[getDroidLevel(psDroid)].c_str());
 }
@@ -2604,6 +2625,7 @@ UDWORD	getNumDroidsForLevel(uint32_t player, UDWORD level)
 // Increase the experience of a droid (and handle events, if needed).
 void droidIncreaseExperience(DROID *psDroid, uint32_t experienceInc)
 {
+	if (usaIsHeroGeneralDroid(psDroid)) { return; }
 	if (!bMultiPlayer && getCamTweakOption_FastExp())
 	{
 		experienceInc = experienceInc * 2;

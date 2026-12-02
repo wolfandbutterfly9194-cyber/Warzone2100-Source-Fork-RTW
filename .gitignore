@@ -12,3 +12,7 @@ build/
 out/
 *.pdb
 
+
+# Sequel Editor build artifacts & local test map
+tools/sequel-editor/build/
+**/2p-Urban_Melee.wz

@@ -1,4 +1,4 @@
-/*
+﻿/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project
@@ -51,6 +51,14 @@
 #define DROID_SHIELD_PARTICLES		(6 + rand()%8)
 
 /* Fire a weapon at something */
+#include "usa_campaign_state.h"
+static bool usaIsHeroGeneralObj(const BASE_OBJECT *psObj) {
+if (!psObj || psObj->type != OBJ_DROID || psObj->player != 0) return false;
+const DROID *d = static_cast<const DROID*>(psObj);
+const BODY_STATS *bs = d->getBodyStats();
+if (bs && bs->id == "Body14SUP") return true;
+return std::strcmp(d->aName, "Command Avatar") == 0 || std::strcmp(d->aName, "Supreme Commander (Dragon HQ)") == 0;
+}
 bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, int weapon_slot)
 {
 	WEAPON_STATS	*psStats;
@@ -106,6 +114,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 
 	/* See when the weapon last fired to control it's rate of fire */
 	firePause = weaponFirePause(*psStats, psAttacker->player);
+	if (usaIsHeroGeneralObj(psAttacker)) { const UsaGeneralState& gs = getUsaCampaignState().general; float m = 1.0f + 0.05f * gs.ptsRof + (usaIsHeroSalvoActive(gameTime) ? 2.0f : 0.0f); firePause = static_cast<UDWORD>(std::max(1.0f, static_cast<float>(firePause) / m)); }
 	firePause = std::max(firePause, 1u);  // Don't shoot infinitely many shots at once.
 	fireTime = std::max(fireTime, psWeap->lastFired + firePause);
 
@@ -151,6 +160,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	int dist = iHypot(deltaPos.xy());
 	longRange = proj_GetLongRange(*psStats, psAttacker->player);
 	shortRange = proj_GetShortRange(*psStats, psAttacker->player);
+	if (usaIsHeroGeneralObj(psAttacker)) { int br = getUsaCampaignState().general.ptsRange * (TILE_UNITS / 2); longRange += br; shortRange += br; }
 
 	int min_angle = 0;
 	// Calculate angle for indirect shots
@@ -388,6 +398,7 @@ int objArmour(const BASE_OBJECT *psObj, WEAPON_CLASS weaponClass)
 	if (psObj->type == OBJ_DROID)
 	{
 		armour = bodyArmour(*((const DROID*)psObj)->getBodyStats(), psObj->player, weaponClass);
+		if (usaIsHeroGeneralObj(psObj)) { armour += getUsaCampaignState().general.ptsArmor * 4; }
 	}
 	else if (psObj->type == OBJ_STRUCTURE && weaponClass == WC_KINETIC && ((const STRUCTURE *)psObj)->status != SS_BEING_BUILT)
 	{
@@ -442,7 +453,14 @@ int32_t objDamage(BASE_OBJECT *psObj, PROJECTILE *psProjectile, unsigned damage,
 		return 0;
 	}
 
-	// apply game difficulty setting
+if (psProjectile != nullptr && usaIsHeroGeneralObj(psProjectile->psSource)) {
+damage = static_cast<unsigned>(damage * (1.0f + 0.06f * getUsaCampaignState().general.ptsDamage));
+if (psObj != nullptr && !psObj->died && psObj->body <= damage) {
+int maxHp = (psObj->type == OBJ_DROID) ? static_cast<int>(static_cast<const DROID*>(psObj)->originalBody) : 600;
+usaAwardHeroKillXp(maxHp, psObj->type == OBJ_STRUCTURE);
+}
+}
+// apply game difficulty setting
 	damage = modifyForDifficultyLevel(damage, psObj->player != selectedPlayer);
 
 	if (psObj->type == OBJ_STRUCTURE || psObj->type == OBJ_DROID)
@@ -579,7 +597,8 @@ unsigned int objGuessFutureDamage(WEAPON_STATS *psStats, unsigned int player, BA
 
 	damage = calcDamage(weaponDamage(*psStats, player), psStats->weaponEffect, psTarget);
 
-	// apply game difficulty setting
+
+// apply game difficulty setting
 	damage = modifyForDifficultyLevel(damage, psTarget->player != selectedPlayer);
 	armour = objArmour(psTarget, psStats->weaponClass);
 

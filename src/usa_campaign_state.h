@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <string>
@@ -95,6 +95,8 @@ struct UsaGeneralState
     std::vector<GeneralPartOption> weap2Options;
     std::vector<GeneralUpgradeNode> upgrades;
     std::vector<UsaGeneralVariant> variants;
+    int heroLevel = 1, heroXp = 0, statPoints = 0;
+    int ptsHp = 0, ptsArmor = 0, ptsDamage = 0, ptsRange = 0, ptsRof = 0, ptsSpeed = 0;
 };
 
 struct UsaCampaignState
@@ -130,3 +132,15 @@ UsaColor getUsaFactionColor(UsaFaction f, bool isSelected = false);
 std::string getUsaFactionName(UsaFaction f);
 bool isUsaScavFaction(UsaFaction f);
 bool usaPointInPolygon(const UsaVec2& p, const std::vector<UsaVec2>& poly);
+int usaGetHeroXpForNextLevel(int level);
+void usaAwardHeroKillXp(int victimMaxHp, bool isStructure);
+bool usaIsHeroSalvoActive(uint32_t nowMs);
+float usaGetHeroSalvoRemainingSec(uint32_t nowMs);
+float usaGetHeroSalvoCooldownSec(uint32_t nowMs);
+void usaActivateHeroSalvo(uint32_t nowMs);
+int usaGetHeroXpForNextLevel(int level);
+void usaAwardHeroKillXp(int victimMaxHp, bool isStructure);
+bool usaIsHeroSalvoActive(uint32_t nowMs);
+float usaGetHeroSalvoRemainingSec(uint32_t nowMs);
+float usaGetHeroSalvoCooldownSec(uint32_t nowMs);
+void usaActivateHeroSalvo(uint32_t nowMs);

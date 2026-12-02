@@ -1,4 +1,4 @@
-extern bool bUsaSessionActive;
+﻿extern bool bUsaSessionActive;
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -112,6 +112,13 @@ static void	calcFlagPosScreenCoords(SDWORD *pX, SDWORD *pY, SDWORD *pR, const gl
 static void	drawTiles(iView *player, LightingData& lightData, LightMap& lightmap, ILightingManager& lightManager);
 static void	display3DProjectiles(const glm::mat4 &viewMatrix, const glm::mat4 &perspectiveViewMatrix);
 static void	drawDroidAndStructureSelections();
+#include "usa_campaign_state.h"
+static bool usaIsHeroGeneral3D(const DROID *psDroid) {
+if (!psDroid || psDroid->player != 0) return false;
+const BODY_STATS *bs = psDroid->getBodyStats();
+if (bs && bs->id == "Body14SUP") return true;
+return std::strcmp(psDroid->aName, "Command Avatar") == 0 || std::strcmp(psDroid->aName, "Supreme Commander (Dragon HQ)") == 0;
+}
 static void	drawDroidSelections();
 static void	drawStructureSelections();
 static void displayBlueprints(const glm::mat4 &viewMatrix, const glm::mat4 &perspectiveViewMatrix);
@@ -459,7 +466,8 @@ public:
 		{
 			if (psStruct->sDisplay.frameNumber == currentGameFrame)
 			{
-				/* If it's selected */
+
+/* If it's selected */
 				if (psStruct->selected ||
 					(barMode == BAR_DROIDS_AND_STRUCTURES && psStruct->pStructureType->type != REF_WALL && psStruct->pStructureType->type != REF_WALLCORNER) ||
 					(bMouseOverOwnStructure && psStruct == (STRUCTURE *)psClickedOn)
@@ -3723,6 +3731,7 @@ static void queueDroidEnemyHealthBarsRects(DROID *psDroid, BatchedMultiRectRende
 }
 
 /// Draw the selection graphics for selected droids
+
 static void	drawDroidSelections()
 {
 	BASE_OBJECT		*psClickedOn;
@@ -3783,7 +3792,16 @@ static void	drawDroidSelections()
 			}
 			if (!psDroid->died && psDroid->sDisplay.frameNumber == currentGameFrame)
 			{
-				/* If it's selected */
+if (usaIsHeroGeneral3D(psDroid) && usaIsHeroSalvoActive(gameTime)) {
+int cx = psDroid->sDisplay.screenX, cy = psDroid->sDisplay.screenY;
+int pulse = static_cast<int>(4.0f * std::sin(static_cast<float>(realTime) * 0.012f));
+int rOut = std::max(22, static_cast<int>(psDroid->sDisplay.screenR) + 12 + pulse);
+int rIn = std::max(16, rOut - 5);
+pie_UniTransBoxFill(cx - rOut, cy - rOut, cx + rOut, cy + rOut, pal_RGBA(220, 24, 24, 48));
+iV_Box(cx - rOut, cy - rOut, cx + rOut, cy + rOut, pal_RGBA(255, 45, 45, 240));
+iV_Box(cx - rIn, cy - rIn, cx + rIn, cy + rIn, pal_RGBA(255, 110, 80, 210));
+}
+/* If it's selected */
 				if (psDroid->flags.test(OBJECT_FLAG_TARGETED) && psDroid->visibleForLocalDisplay() == UBYTE_MAX)
 				{
 					index = IMAGE_BLUE1 + getModularScaledRealTime(1020, 5);
@@ -4575,8 +4593,10 @@ UDWORD  getDroidRankGraphicFromLevel(unsigned int level)
 	return gfxId;
 }
 /// Get the graphic ID for a droid rank
+
 UDWORD  getDroidRankGraphic(const DROID *psDroid)
 {
+if (usaIsHeroGeneral3D(psDroid)) { return UDWORD_MAX; }
 	/* Establish the numerical value of the droid's rank */
 	return getDroidRankGraphicFromLevel(getDroidLevel(psDroid));
 }

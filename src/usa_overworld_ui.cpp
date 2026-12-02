@@ -44,6 +44,7 @@ namespace
     int activeRightTab = 0; // 0=SECTOR, 1=RESEARCH, 2=DESIGN, 3=GENERAL
     bool systemMenuOpen = false;
     bool generalDesignBayOpen = false;
+    bool avatarSkillTreeOpen = false;
     int generalDesignCategory = 0;
     int selBodyIdx = 1;
     int selPropIdx = 1;
@@ -321,7 +322,7 @@ bool runUsaOverworldUi()
 
     if (keyPressed(KEY_ESC))
     {
-        if (generalDesignBayOpen) { generalDesignBayOpen = false; return true; }
+        if (avatarSkillTreeOpen) { avatarSkillTreeOpen = false; return true; } if (generalDesignBayOpen) { generalDesignBayOpen = false; return true; }
         systemMenuOpen = !systemMenuOpen;
         return true;
     }
@@ -331,7 +332,47 @@ bool runUsaOverworldUi()
         if (hitRect(mx, my, static_cast<int>(1175 * sx), static_cast<int>(17 * sy), static_cast<int>(160 * sx), static_cast<int>(34 * sy)))
         {
             generalDesignBayOpen = false;
+            avatarSkillTreeOpen = false;
             systemMenuOpen = !systemMenuOpen;
+            return true;
+        }
+        if (avatarSkillTreeOpen)
+        {
+            const int dw = static_cast<int>(860 * sx), dh = static_cast<int>(520 * sy);
+            const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(115 * sy);
+            if (hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy))
+                || hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy)))
+            {
+                avatarSkillTreeOpen = false;
+                overworldStatus = "Closed Command Avatar Skill Tree.";
+                return true;
+            }
+            const int cardX = dx0 + static_cast<int>(24 * sx), cardW = dw - static_cast<int>(48 * sx), cardH = static_cast<int>(68 * sy);
+            for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
+            {
+                int cardY = dy0 + static_cast<int>((64 + g * 78) * sy);
+                if (hitRect(mx, my, cardX, cardY, cardW, cardH))
+                {
+                    auto& node = camp.general.upgrades[g];
+                    int cost = node.baseCost + node.level * 120;
+                    if (node.level < node.maxLevel && camp.power >= cost)
+                    {
+                        camp.power -= cost;
+                        node.level++;
+                        camp.saveToPhysfs();
+                        overworldStatus = "C-Avatar Skill Upgraded: " + node.label + " -> LVL " + std::to_string(node.level);
+                    }
+                    else if (node.level >= node.maxLevel)
+                    {
+                        overworldStatus = node.label + " is already MAX LEVEL (" + std::to_string(node.maxLevel) + "/" + std::to_string(node.maxLevel) + ").";
+                    }
+                    else
+                    {
+                        overworldStatus = "[!] Need " + std::to_string(cost) + " PWR for " + node.label;
+                    }
+                    return true;
+                }
+            }
             return true;
         }
         if (generalDesignBayOpen)
@@ -343,6 +384,7 @@ bool runUsaOverworldUi()
             if (hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)))
             {
                 generalDesignBayOpen = false;
+            avatarSkillTreeOpen = false;
                 overworldStatus = "Closed Dragon Command General Design Bay.";
                 return true;
             }
@@ -386,12 +428,14 @@ bool runUsaOverworldUi()
             {
                 camp.saveToPhysfs();
                 generalDesignBayOpen = false;
+            avatarSkillTreeOpen = false;
                 overworldStatus = "Dragon Command General design saved & locked.";
                 return true;
             }
             if (hitRect(mx, my, rx + btnW + static_cast<int>(12 * sx), btnY, btnW, btnH))
             {
                 generalDesignBayOpen = false;
+            avatarSkillTreeOpen = false;
                 overworldStatus = "Exited Dragon Command General Design Bay.";
                 return true;
             }
@@ -422,7 +466,7 @@ bool runUsaOverworldUi()
         }
 
         const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(105 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
-        std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "GENERAL" }};
+        std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "C-AVATAR" }};
         for (int tb = 0; tb < 4; ++tb)
         {
             if (hitRect(mx, my, tabStartX + tb * (tabW + tabGap), tabY, tabW, tabH)) { activeRightTab = tb; overworldStatus = std::string("Console Tab: ") + tabNames[tb]; if (tb == 2) usaOpenOverworldDesigner(UsaOverworldDesignMode::CAMPAIGN_DESIGN); return true; }
@@ -522,34 +566,14 @@ bool runUsaOverworldUi()
             if (hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)))
             {
                 extern bool bUsaSimulatorFromOverworld; bUsaSimulatorFromOverworld = true; extern void usaOpenCommandUnitEditor(); usaOpenCommandUnitEditor();
-                overworldStatus = "Opened Dragon Command General 3D Designer (ESC or Store to return).";
+                overworldStatus = "Opened Command Avatar 3D Garage (EXIT to return).";
                 return true;
             }
-            for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
+            if (hitRect(mx, my, bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy)))
             {
-                int gy = static_cast<int>((304 + g * 58) * sy);
-                int gh = static_cast<int>(48 * sy);
-                if (hitRect(mx, my, bx, gy, bw, gh))
-                {
-                    auto& node = camp.general.upgrades[g];
-                    int cost = node.baseCost + node.level * 120;
-                    if (node.level < node.maxLevel && camp.power >= cost)
-                    {
-                        camp.power -= cost;
-                        node.level++;
-                        camp.saveToPhysfs();
-                        overworldStatus = "General Upgraded: " + node.label + " -> LVL " + std::to_string(node.level);
-                    }
-                    else if (node.level >= node.maxLevel)
-                    {
-                        overworldStatus = node.label + " is already MAX LEVEL (5/5).";
-                    }
-                    else
-                    {
-                        overworldStatus = "[!] Need " + std::to_string(cost) + " PWR for " + node.label;
-                    }
-                    return true;
-                }
+                avatarSkillTreeOpen = true;
+                overworldStatus = "Opened Command Avatar Skill Tree.";
+                return true;
             }
         }
     }
@@ -668,7 +692,7 @@ void renderUsaOverworldUi()
     uint64_t rMs = SDL_GetTicks(); int scanX = mapX + 4 + static_cast<int>((static_cast<float>(rMs % 4400ULL) / 4400.0f) * static_cast<float>(mapW - 8)); for (int b = 1; b <= 14; ++b) { int bx0 = std::max(mapX + 4, scanX - b * 5); int bx1 = bx0 + 5; if (bx1 > mapX + 4) pie_UniTransBoxFill(bx0, mapY + 4, bx1, mapY + mapH - 4, pal_RGBA(45, 215, 255, static_cast<uint8_t>(std::max(0, 62 - b * 4)))); } iV_Line(scanX, mapY + 4, scanX, mapY + mapH - 4, pal_RGBA(155, 248, 255, 235)); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("SAT-LINK // CONUS GRID 38N 97W", static_cast<float>(mapX + 14), static_cast<float>(mapY + 18), font_regular); }
     std::vector<UsaFaction> activeFactions = { UsaFaction::THE_PROJECT, UsaFaction::NEW_PARADIGM }; std::vector<int> factionCounts = { 0, 0 }; for (const auto& st : camp.states) { auto it = std::find(activeFactions.begin(), activeFactions.end(), st.owner); if (it == activeFactions.end()) { activeFactions.push_back(st.owner); factionCounts.push_back(1); } else { factionCounts[std::distance(activeFactions.begin(), it)]++; } } std::vector<size_t> visIdx; for (size_t f = 0; f < activeFactions.size(); ++f) { if (factionCounts[f] > 0 || activeFactions[f] == UsaFaction::THE_PROJECT || activeFactions[f] == UsaFaction::NEW_PARADIGM) visIdx.push_back(f); } int cols = 5, rows = std::max(1, (static_cast<int>(visIdx.size()) + cols - 1) / cols); int legH = rows * 18 + 8, legX = mapX + 10, legY = mapY + mapH - legH - 6, legW = mapW - 20; pie_UniTransBoxFill(legX, legY, legX + legW, legY + legH, pal_RGBA(10, 17, 27, 240)); iV_Box(legX, legY, legX + legW, legY + legH, pal_RGBA(56, 86, 122, 230)); int colW = (legW - 16) / cols; for (size_t idx = 0; idx < visIdx.size(); ++idx) { size_t f = visIdx[idx]; int r = static_cast<int>(idx) / cols, c = static_cast<int>(idx) % cols; int curX = legX + 10 + c * colW, curY = legY + 5 + r * 18; UsaColor fc = getUsaFactionColor(activeFactions[f], false); pie_BoxFill(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(fc.r, fc.g, fc.b, 255)); iV_Box(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(std::min(255, fc.r + 85), std::min(255, fc.g + 85), std::min(255, fc.b + 85), 255)); std::string entry = getUsaFactionName(activeFactions[f]) + " [" + std::to_string(factionCounts[f]) + "]"; { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(entry.c_str(), static_cast<float>(curX + 16), static_cast<float>(curY + 11), font_regular); } }
     const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(105 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
-    std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "GENERAL" }};
+    std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "C-AVATAR" }};
     for (int tb = 0; tb < 4; ++tb)
     {
         int tx = tabStartX + tb * (tabW + tabGap);
@@ -701,7 +725,7 @@ void renderUsaOverworldUi()
             int genSlots = camp.general.bodyId.empty() ? 0 : 1, usedSlots = genSlots; for (const auto& m : camp.invasionLoadout) usedSlots += m.count;
             std::string capHdr = "PRE-BATTLE DEPLOYMENT MANIFEST (" + std::to_string(usedSlots) + "/10 SLOTS)";
             { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(capHdr.c_str(), static_cast<float>(bx), static_cast<float>(332 * sy), font_regular); }
-            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(genSlots > 0 ? "[1 SLOT] DRAGON GENERAL (AUTO-BOARDED)" : "[0 SLOTS] GENERAL UNBUILT (BUILD IN GENERAL TAB)", static_cast<float>(bx), static_cast<float>(350 * sy), font_regular); }
+            { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(genSlots > 0 ? "[1 SLOT] COMMAND AVATAR (AUTO-BOARDED)" : "[0 SLOTS] C-AVATAR UNBUILT (BUILD IN C-AVATAR TAB)", static_cast<float>(bx), static_cast<float>(350 * sy), font_regular); }
             for (int s = 0; s < std::min<int>(5, static_cast<int>(camp.squad.size())); ++s)
             {
                 int ry = static_cast<int>((360 + s * 34) * sy); const auto& bp = camp.squad[s];
@@ -744,27 +768,25 @@ void renderUsaOverworldUi()
     else if (activeRightTab == 3)
     {
         drawWzPlate(bx, static_cast<int>(120 * sy), bw, static_cast<int>(124 * sy), pal_RGBA(12, 18, 28, 250), pal_RGBA(245, 195, 75, 255), false);
-        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("UNIT: DRAGON COMMAND GENERAL [BUILTIN HQ]", 934.0f * sx, 142.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("UNIT: COMMAND AVATAR [DRAGON CHASSIS]", 934.0f * sx, 142.0f * sy, font_regular); }
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("HULL: " + camp.general.bodyId + "  |  DRIVE: " + camp.general.propId).c_str(), 934.0f * sx, 166.0f * sy, font_regular); }
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("SLOT 1: " + camp.general.weapon1Id + "  |  SLOT 2: " + camp.general.weapon2Id).c_str(), 934.0f * sx, 190.0f * sy, font_regular); }
-        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("COMMAND CORE: Built-In (0 Turret Slots Used)", 934.0f * sx, 214.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("COMMAND CORE: Built-In Tactical Uplink", 934.0f * sx, 214.0f * sy, font_regular); }
 
-        drawWzButton(bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy), "OPEN GENERAL DESIGN BAY (CUSTOMIZE)",
-                     pal_RGBA(32, 76, 132, 255), pal_RGBA(125, 210, 255, 255), !systemMenuOpen && !generalDesignBayOpen && hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)));
+        drawWzButton(bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy), "AVATAR GARAGE",
+                     pal_RGBA(32, 76, 132, 255), pal_RGBA(125, 210, 255, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)));
 
+        drawWzButton(bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy), "SKILL TREE",
+                     pal_RGBA(78, 56, 22, 255), pal_RGBA(245, 195, 75, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && hitRect(mx, my, bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy)));
+
+        drawWzPlate(bx, static_cast<int>(350 * sy), bw, static_cast<int>(298 * sy), pal_RGBA(12, 18, 28, 240), pal_RGBA(55, 85, 125, 230), false);
+        { iV_SetTextColour(pal_RGBA(135, 220, 255, 255)); iV_DrawText("ACTIVE C-AVATAR SKILL MATRIX:", 934.0f * sx, 372.0f * sy, font_regular); }
         for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
         {
             const auto& node = camp.general.upgrades[g];
-            int gy = static_cast<int>((304 + g * 58) * sy);
-            int gh = static_cast<int>(48 * sy);
-            int cost = node.baseCost + node.level * 120;
-            bool maxed = (node.level >= node.maxLevel);
-            std::string btnLabel = "[LVL " + std::to_string(node.level) + "/" + std::to_string(node.maxLevel) + "] " +
-                                   node.label + (maxed ? " [MAX]" : " (" + std::to_string(cost) + "P)");
-            drawWzButton(bx, gy, bw, gh, btnLabel,
-                maxed ? pal_RGBA(24, 82, 56, 255) : pal_RGBA(26, 38, 56, 255),
-                maxed ? pal_RGBA(95, 235, 160, 255) : pal_RGBA(245, 195, 75, 255),
-                !systemMenuOpen && !generalDesignBayOpen && hitRect(mx, my, bx, gy, bw, gh));
+            std::string line = "[LVL " + std::to_string(node.level) + "/" + std::to_string(node.maxLevel) + "] " + node.label;
+            iV_SetTextColour(node.level > 0 ? pal_RGBA(120, 245, 175, 255) : pal_RGBA(190, 210, 230, 255));
+            iV_DrawText(line.c_str(), 934.0f * sx, (400.0f + g * 34.0f) * sy, font_regular);
         }
     }
     // Dedicated END TURN Button at bottom of Right Console
@@ -921,6 +943,72 @@ void renderUsaOverworldUi()
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("CLOSE BAY", static_cast<float>(exX + 46), static_cast<float>(btnY + 26), font_regular); }
     }
 
+    if (avatarSkillTreeOpen)
+    {
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 185));
+        const int dw = static_cast<int>(860 * sx), dh = static_cast<int>(520 * sy);
+        const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(115 * sy);
+        drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(12, 18, 28, 252), pal_RGBA(245, 195, 75, 255), true);
+        iV_SetTextColour(pal_RGBA(255, 215, 110, 255));
+        iV_DrawText(("COMMAND AVATAR SKILL TREE   |   AVAILABLE POWER: " + std::to_string(camp.power) + " PWR").c_str(), static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 28 * sy), font_large);
+        drawWzButton(dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy), "X",
+                     pal_RGBA(115, 28, 28, 255), pal_RGBA(255, 115, 115, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)));
+
+        const int cardX = dx0 + static_cast<int>(24 * sx), cardW = dw - static_cast<int>(48 * sx), cardH = static_cast<int>(68 * sy);
+        for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
+        {
+            const auto& node = camp.general.upgrades[g];
+            int cardY = dy0 + static_cast<int>((64 + g * 78) * sy);
+            int cost = node.baseCost + node.level * 120;
+            bool maxed = (node.level >= node.maxLevel);
+            bool canBuy = (!maxed && camp.power >= cost);
+            bool hov = hitRect(mx, my, cardX, cardY, cardW, cardH);
+            drawWzPlate(cardX, cardY, cardW, cardH,
+                maxed ? pal_RGBA(18, 56, 40, 245) : (canBuy ? pal_RGBA(22, 36, 56, 245) : pal_RGBA(18, 22, 30, 240)),
+                maxed ? pal_RGBA(95, 235, 160, 255) : (hov && canBuy ? pal_RGBA(255, 215, 95, 255) : pal_RGBA(80, 120, 165, 235)), false);
+            std::string title = "[TIER " + std::to_string(g + 1) + "]  " + node.label + "   —   LEVEL " + std::to_string(node.level) + " / " + std::to_string(node.maxLevel);
+            iV_SetTextColour(maxed ? pal_RGBA(120, 250, 175, 255) : WZCOL_WHITE);
+            iV_DrawText(title.c_str(), static_cast<float>(cardX + 16 * sx), static_cast<float>(cardY + 26 * sy), font_regular);
+            std::string sub = maxed ? "STATUS: MAX RANK UNLOCKED" : ("CLICK TO UPGRADE: " + std::to_string(cost) + " PWR" + (canBuy ? "  [READY]" : "  [INSUFFICIENT POWER]"));
+            iV_SetTextColour(maxed ? pal_RGBA(120, 250, 175, 255) : (canBuy ? pal_RGBA(255, 215, 95, 255) : pal_RGBA(165, 180, 200, 255)));
+            iV_DrawText(sub.c_str(), static_cast<float>(cardX + 16 * sx), static_cast<float>(cardY + 50 * sy), font_regular);
+        }
+        drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy), "CLOSE SKILL TREE",
+                     pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy)));
+    }
+    if (avatarSkillTreeOpen)
+    {
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 185));
+        const int dw = static_cast<int>(860 * sx), dh = static_cast<int>(520 * sy);
+        const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(115 * sy);
+        drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(12, 18, 28, 252), pal_RGBA(245, 195, 75, 255), true);
+        iV_SetTextColour(pal_RGBA(255, 215, 110, 255));
+        iV_DrawText(("COMMAND AVATAR SKILL TREE   |   AVAILABLE POWER: " + std::to_string(camp.power) + " PWR").c_str(), static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 28 * sy), font_large);
+        drawWzButton(dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy), "X",
+                     pal_RGBA(115, 28, 28, 255), pal_RGBA(255, 115, 115, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)));
+
+        const int cardX = dx0 + static_cast<int>(24 * sx), cardW = dw - static_cast<int>(48 * sx), cardH = static_cast<int>(68 * sy);
+        for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
+        {
+            const auto& node = camp.general.upgrades[g];
+            int cardY = dy0 + static_cast<int>((64 + g * 78) * sy);
+            int cost = node.baseCost + node.level * 120;
+            bool maxed = (node.level >= node.maxLevel);
+            bool canBuy = (!maxed && camp.power >= cost);
+            bool hov = hitRect(mx, my, cardX, cardY, cardW, cardH);
+            drawWzPlate(cardX, cardY, cardW, cardH,
+                maxed ? pal_RGBA(18, 56, 40, 245) : (canBuy ? pal_RGBA(22, 36, 56, 245) : pal_RGBA(18, 22, 30, 240)),
+                maxed ? pal_RGBA(95, 235, 160, 255) : (hov && canBuy ? pal_RGBA(255, 215, 95, 255) : pal_RGBA(80, 120, 165, 235)), false);
+            std::string title = "[TIER " + std::to_string(g + 1) + "]  " + node.label + "   —   LEVEL " + std::to_string(node.level) + " / " + std::to_string(node.maxLevel);
+            iV_SetTextColour(maxed ? pal_RGBA(120, 250, 175, 255) : WZCOL_WHITE);
+            iV_DrawText(title.c_str(), static_cast<float>(cardX + 16 * sx), static_cast<float>(cardY + 26 * sy), font_regular);
+            std::string sub = maxed ? "STATUS: MAX RANK UNLOCKED" : ("CLICK TO UPGRADE: " + std::to_string(cost) + " PWR" + (canBuy ? "  [READY]" : "  [INSUFFICIENT POWER]"));
+            iV_SetTextColour(maxed ? pal_RGBA(120, 250, 175, 255) : (canBuy ? pal_RGBA(255, 215, 95, 255) : pal_RGBA(165, 180, 200, 255)));
+            iV_DrawText(sub.c_str(), static_cast<float>(cardX + 16 * sx), static_cast<float>(cardY + 50 * sy), font_regular);
+        }
+        drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy), "CLOSE SKILL TREE",
+                     pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy)));
+    }
     if (systemMenuOpen)
     {
         pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 185));
