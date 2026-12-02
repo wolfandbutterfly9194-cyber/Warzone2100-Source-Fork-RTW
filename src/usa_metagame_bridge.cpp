@@ -843,7 +843,14 @@ namespace
 }
 void updateUsaInGameHud()
 {
-    usaRenderHeroGeneralSelectionHud();
+    std::string lootToast = usaGetLastLootToast(static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));
+    if (!lootToast.empty()) {
+        int tw = 560, tx = (static_cast<int>(screenWidth) - tw) / 2, ty = 52;
+        pie_UniTransBoxFill(tx, ty, tx + tw, ty + 30, pal_RGBA(18, 12, 34, 235));
+        iV_Box(tx, ty, tx + tw, ty + 30, pal_RGBA(255, 195, 65, 255));
+        iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+        iV_DrawText(lootToast.c_str(), static_cast<float>(tx + 14), static_cast<float>(ty + 20), font_regular);
+    }
     if (!bUsaSimulatorMode && PHYSFS_exists("tests/usa_sim.flag")) { bUsaSimulatorMode = true; }
     if (bUsaSimulatorMode && psWScreen != nullptr)
     {

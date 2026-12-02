@@ -1,4 +1,5 @@
-﻿#include "usa_campaign_state.h"
+﻿#include <chrono>
+#include "usa_campaign_state.h"
 #include "lib/framework/frame.h"
 #include "lib/framework/physfs_ext.h"
 #include <algorithm>
@@ -122,7 +123,8 @@ std::vector<Territory> buildContinentalUSA() {
             if (e.kind == "STRUCT") out << "STRUCT " << e.id << " " << e.x << " " << e.y << " " << safeName << "\n";
             else if (e.kind == "DROID") out << "DROID " << e.body << " " << e.prop << " " << e.weapon << " " << e.x << " " << e.y << " " << safeName << "\n";
         }
-        std::string str = out.str();
+    
+    std::string str = out.str();
         PHYSFS_File* f = PHYSFS_openWrite(filePath.c_str());
         if (f != nullptr) { PHYSFS_writeBytes(f, str.data(), str.size()); PHYSFS_close(f); }
     }
@@ -261,6 +263,15 @@ bool UsaCampaignState::saveToPhysfs() const
         std::replace(safeName.begin(), safeName.end(), ' ', '_');
         out << "BLUEPRINT " << safeName << " " << bp.bodyId << " " << bp.propId << " " << bp.weaponId << " " << bp.unitCost << " " << bp.count << "\n";
     }
+    out << "AVATAR_EQUIP " << general.equippedSlotUid[0] << " " << general.equippedSlotUid[1] << " " << general.equippedSlotUid[2] << " " << general.nextItemUid << "\n";
+    for (const auto& it : general.weaponInventory)
+    {
+        std::string safeNm = it.displayName; for (char& c : safeNm) if (c == ' ') c = '_';
+        out << "AVATAR_ITEM " << it.uid << " " << it.weaponId << " " << safeNm << " " << it.category << " "
+            << static_cast<int>(it.rarity) << " " << static_cast<int>(it.affix) << " "
+            << it.bonusDamagePct << " " << it.bonusRofPct << " " << it.bonusArmorPenPct << " "
+            << it.bonusRangePct << " " << it.bonusRotPct << "\n";
+    }
     std::string str = out.str();
     out << "GENERAL_ACTIVE " << (general.bodyId.empty() ? "NONE" : general.bodyId) << " " << (general.propId.empty() ? "NONE" : general.propId) << " " << (general.weapon1Id.empty() ? "NONE" : general.weapon1Id) << " " << (general.weapon2Id.empty() ? "NONE" : general.weapon2Id) << "\n";
     for (const auto& gv : general.variants)
@@ -286,7 +297,7 @@ bool UsaCampaignState::loadFromPhysfs()
     PHYSFS_readBytes(f, content.data(), static_cast<PHYSFS_uint64>(len));
     PHYSFS_close(f);
 
-    squad.clear(); general.variants.clear();
+    squad.clear(); general.variants.clear(); general.weaponInventory.clear(); general.equippedSlotUid[0] = general.equippedSlotUid[1] = general.equippedSlotUid[2] = 0;
     std::istringstream in(content);
     std::string tag;
     while (in >> tag)
@@ -299,6 +310,22 @@ bool UsaCampaignState::loadFromPhysfs()
             std::string b, p, w1, w2; in >> b >> p >> w1 >> w2;
             general.bodyId = (b == "NONE") ? "" : b; general.propId = (p == "NONE") ? "" : p;
             general.weapon1Id = (w1 == "NONE") ? "" : w1; general.weapon2Id = (w2 == "NONE") ? "" : w2;
+        }
+        else if (tag == "AVATAR_EQUIP")
+        {
+            in >> general.equippedSlotUid[0] >> general.equippedSlotUid[1] >> general.equippedSlotUid[2] >> general.nextItemUid;
+        }
+        else if (tag == "AVATAR_ITEM")
+        {
+            AvatarWeaponItem it; int rar = 0, aff = 0;
+            if (in >> it.uid >> it.weaponId >> it.displayName >> it.category >> rar >> aff
+                   >> it.bonusDamagePct >> it.bonusRofPct >> it.bonusArmorPenPct >> it.bonusRangePct >> it.bonusRotPct)
+            {
+                for (char& c : it.displayName) if (c == '_') c = ' ';
+                it.rarity = static_cast<AvatarWeaponRarity>(std::max(0, std::min(4, rar)));
+                it.affix = static_cast<AvatarWeaponAffix>(std::max(0, std::min(4, aff)));
+                general.weaponInventory.push_back(it);
+            }
         }
         else if (tag == "GENERAL_VARIANT")
         {
@@ -350,3 +377,81 @@ bool usaIsHeroSalvoActive(uint32_t nowMs) { return gHeroSalvoEndMs > nowMs && (g
 float usaGetHeroSalvoRemainingSec(uint32_t nowMs) { return usaIsHeroSalvoActive(nowMs) ? static_cast<float>(gHeroSalvoEndMs - nowMs) / 1000.0f : 0.0f; }
 float usaGetHeroSalvoCooldownSec(uint32_t nowMs) { return (gHeroSalvoCooldownEndMs > nowMs && (gHeroSalvoCooldownEndMs - nowMs) <= 60000u) ? static_cast<float>(gHeroSalvoCooldownEndMs - nowMs) / 1000.0f : 0.0f; }
 void usaActivateHeroSalvo(uint32_t nowMs) { if (usaGetHeroSalvoCooldownSec(nowMs) <= 0.0f) { gHeroSalvoEndMs = nowMs + 30000u; gHeroSalvoCooldownEndMs = nowMs + 45000u; } }
+
+bool bUsaTacOpsMode = false;
+namespace { std::string gLastLootToast; uint32_t gLastLootToastEndMs = 0; uint32_t gLootRngState = 0x9E3779B9u; uint32_t nextLootRand() { gLootRngState ^= gLootRngState << 13; gLootRngState ^= gLootRngState >> 17; gLootRngState ^= gLootRngState << 5; return gLootRngState; } }
+
+const char* usaGetRarityName(AvatarWeaponRarity r) {
+    switch (r) { case AvatarWeaponRarity::UNCOMMON: return "UNCOMMON"; case AvatarWeaponRarity::RARE: return "RARE"; case AvatarWeaponRarity::EPIC: return "EPIC"; case AvatarWeaponRarity::LEGENDARY: return "LEGENDARY"; default: return "COMMON"; }
+}
+const char* usaGetAffixName(AvatarWeaponAffix a) {
+    switch (a) { case AvatarWeaponAffix::HIGH_EXPLOSIVE: return "HIGH EXPLOSIVE"; case AvatarWeaponAffix::INCENDIARY: return "INCENDIARY"; case AvatarWeaponAffix::ELECTRICAL: return "ELECTRICAL"; case AvatarWeaponAffix::DOUBLE_SHOT: return "DOUBLE SHOT"; default: return "NONE"; }
+}
+const AvatarWeaponItem* usaGetEquippedAvatarSlotItem(int slotIdx) {
+    if (slotIdx < 0 || slotIdx >= 3) return nullptr;
+    const auto& g = getUsaCampaignState().general;
+    int uid = g.equippedSlotUid[slotIdx];
+    if (uid <= 0) return nullptr;
+    for (const auto& it : g.weaponInventory) if (it.uid == uid) return &it;
+    return nullptr;
+}
+AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure) {
+    struct PoolEntry { const char* id; const char* name; int cat; };
+    static const PoolEntry kPool[] = {
+        { "MG3Mk1", "Heavy Machinegun", 0 }, { "MG4ROTARYMk1", "Assault Rotary MG", 0 }, { "MG5TWINROTARY", "Twin Assault Gun", 0 },
+        { "Cannon1Mk1", "Light Cannon", 1 }, { "Cannon2A-TMk1", "Medium Cannon", 1 }, { "Cannon375mmMk1", "Heavy Cannon", 1 }, { "Cannon4AUTOMk1", "Hyper Velocity Cannon", 1 }, { "RailGun1Mk1", "Needle Gun", 1 }, { "RailGun2-Aslt", "Rail Gun", 1 },
+        { "Rocket-Pod", "Mini-Rocket Pod", 2 }, { "Rocket-LtA-T", "Lancer AT Rocket", 2 }, { "Rocket-HvyA-T", "Tank Killer Rocket", 2 }, { "Rocket-BB", "Bunker Buster", 2 },
+        { "Missile-A-T", "Scourge Missile", 3 }, { "Missile-MdArt", "Seraph Missile Array", 3 },
+        { "Laser3BEAMMk1", "Flashlight Pulse Laser", 4 }, { "Laser2PULSEMk1", "Pulse Laser", 4 }, { "HeavyLaser", "Heavy Laser", 4 },
+        { "Flame1Mk1", "Flamer", 5 }, { "Flame2", "Inferno", 5 }, { "Mortar1Mk1", "Mortar", 5 }, { "Mortar2Mk1", "Bombard", 5 }
+    };
+    const auto& pick = kPool[nextLootRand() % (sizeof(kPool) / sizeof(kPool[0]))];
+    int roll = static_cast<int>(nextLootRand() % 1000) + std::min(180, victimMaxHp / 15 + (isStructure ? 40 : 0));
+    AvatarWeaponRarity rar = AvatarWeaponRarity::COMMON;
+    if (roll >= 985) rar = AvatarWeaponRarity::LEGENDARY;
+    else if (roll >= 910) rar = AvatarWeaponRarity::EPIC;
+    else if (roll >= 760) rar = AvatarWeaponRarity::RARE;
+    else if (roll >= 480) rar = AvatarWeaponRarity::UNCOMMON;
+
+    AvatarWeaponItem it;
+    it.uid = getUsaCampaignState().general.nextItemUid++;
+    it.weaponId = pick.id;
+    it.displayName = pick.name;
+    it.category = pick.cat;
+    it.rarity = rar;
+
+    int numStats = (rar == AvatarWeaponRarity::COMMON) ? static_cast<int>(nextLootRand() % 2) : (static_cast<int>(rar) + 1);
+    int minPct = 3, maxPct = 8;
+    if (rar == AvatarWeaponRarity::UNCOMMON) { minPct = 10; maxPct = 20; }
+    else if (rar == AvatarWeaponRarity::RARE) { minPct = 22; maxPct = 38; }
+    else if (rar == AvatarWeaponRarity::EPIC) { minPct = 40; maxPct = 60; }
+    else if (rar == AvatarWeaponRarity::LEGENDARY) { minPct = 65; maxPct = 100; }
+
+    int order[5] = { 0, 1, 2, 3, 4 };
+    for (int i = 4; i > 0; --i) { int j = static_cast<int>(nextLootRand() % (i + 1)); std::swap(order[i], order[j]); }
+    for (int s = 0; s < std::min(5, numStats); ++s) {
+        int val = minPct + static_cast<int>(nextLootRand() % (maxPct - minPct + 1));
+        if (order[s] == 0) it.bonusDamagePct = val;
+        else if (order[s] == 1) it.bonusRofPct = val;
+        else if (order[s] == 2) it.bonusArmorPenPct = val;
+        else if (order[s] == 3) it.bonusRangePct = val;
+        else it.bonusRotPct = val;
+    }
+    if (static_cast<int>(rar) >= static_cast<int>(AvatarWeaponRarity::RARE)) {
+        it.affix = static_cast<AvatarWeaponAffix>(1 + (nextLootRand() % 4));
+    }
+    return it;
+}
+void usaTryDropTacOpsLoot(int victimMaxHp, bool isStructure) {
+    if (!bUsaTacOpsMode) return;
+    int dropChance = std::min(75, 22 + victimMaxHp / 45 + (isStructure ? 12 : 0));
+    if (static_cast<int>(nextLootRand() % 100) >= dropChance) return;
+    AvatarWeaponItem drop = usaRollTacOpsWeaponDrop(victimMaxHp, isStructure);
+    auto& camp = getUsaCampaignState();
+    camp.general.weaponInventory.push_back(drop);
+    camp.saveToPhysfs();
+    gLastLootToast = std::string("[TAC-OPS DROP] ") + usaGetRarityName(drop.rarity) + " " + drop.displayName +
+                     (drop.affix != AvatarWeaponAffix::NONE ? (std::string(" [") + usaGetAffixName(drop.affix) + "]") : "");
+    gLastLootToastEndMs = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()) + 6500u;
+}
+std::string usaGetLastLootToast(uint32_t nowMs) { return (gLastLootToastEndMs > nowMs) ? gLastLootToast : std::string(); }

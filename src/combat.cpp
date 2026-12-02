@@ -454,11 +454,30 @@ int32_t objDamage(BASE_OBJECT *psObj, PROJECTILE *psProjectile, unsigned damage,
 	}
 
 if (psProjectile != nullptr && usaIsHeroGeneralObj(psProjectile->psSource)) {
-damage = static_cast<unsigned>(damage * (1.0f + 0.06f * getUsaCampaignState().general.ptsDamage));
-if (psObj != nullptr && !psObj->died && psObj->body <= damage) {
-int maxHp = (psObj->type == OBJ_DROID) ? static_cast<int>(static_cast<const DROID*>(psObj)->originalBody) : 600;
-usaAwardHeroKillXp(maxHp, psObj->type == OBJ_STRUCTURE);
-}
+    const AvatarWeaponItem* eq = nullptr;
+    if (psProjectile->psWStats) {
+        std::string wid = psProjectile->psWStats->id.toUtf8();
+        for (int sl = 0; sl < 3; ++sl) { if (const AvatarWeaponItem* cand = usaGetEquippedAvatarSlotItem(sl)) { if (cand->weaponId == wid) { eq = cand; break; } } }
+    }
+    float dmgMult = 1.0f + 0.06f * getUsaCampaignState().general.ptsDamage + (eq ? (eq->bonusDamagePct / 100.0f) : 0.0f);
+    if (eq && eq->affix == AvatarWeaponAffix::HIGH_EXPLOSIVE) dmgMult += 0.40f;
+    if (eq && eq->affix == AvatarWeaponAffix::INCENDIARY) dmgMult += 0.30f;
+    if (eq && eq->affix == AvatarWeaponAffix::ELECTRICAL && psObj) {
+        int arcsLeft = 2;
+        for (DROID* nearD : apsDroidLists.at(psObj->player)) {
+            if (nearD && nearD != psObj && !nearD->died && iHypot((nearD->pos - psObj->pos).xy()) <= TILE_UNITS * 3) {
+                UDWORD arcDmg = std::max<UDWORD>(12, damage / 2);
+                if (nearD->body > arcDmg) nearD->body -= arcDmg;
+                if (--arcsLeft <= 0) break;
+            }
+        }
+    }
+    damage = static_cast<unsigned>(damage * dmgMult);
+    if (psObj != nullptr && !psObj->died && psObj->body <= damage) {
+        int maxHp = (psObj->type == OBJ_DROID) ? static_cast<int>(static_cast<const DROID*>(psObj)->originalBody) : 600;
+        usaAwardHeroKillXp(maxHp, psObj->type == OBJ_STRUCTURE);
+        usaTryDropTacOpsLoot(maxHp, psObj->type == OBJ_STRUCTURE);
+    }
 }
 // apply game difficulty setting
 	damage = modifyForDifficultyLevel(damage, psObj->player != selectedPlayer);
@@ -490,7 +509,13 @@ usaAwardHeroKillXp(maxHp, psObj->type == OBJ_STRUCTURE);
 	int actualDamage = (damage * (100 - EXP_REDUCE_DAMAGE * level)) / 100;
 
 	// Apply at least the minimum damage amount
-	actualDamage = MAX(actualDamage - armour, actualDamage * minDamage / 100);
+	int effArmour = armour;
+if (psProjectile != nullptr && usaIsHeroGeneralObj(psProjectile->psSource)) {
+if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(0)) {
+effArmour = std::max(0, armour * (100 - std::min(95, eq->bonusArmorPenPct)) / 100);
+}
+}
+actualDamage = MAX(actualDamage - effArmour, actualDamage * minDamage / 100);
 
 	// And at least MIN_WEAPON_DAMAGE points
 	actualDamage = MAX(actualDamage, MIN_WEAPON_DAMAGE);

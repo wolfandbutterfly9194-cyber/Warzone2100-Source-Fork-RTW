@@ -45,6 +45,11 @@ namespace
     bool systemMenuOpen = false;
     bool generalDesignBayOpen = false;
     bool avatarSkillTreeOpen = false;
+    bool equipAvatarOpen = false;
+    int equipAvatarCategory = 0; // 0=MG, 1=Cannon, 2=Rocket, 3=Missile, 4=Energy, 5=Flamer/Mortar
+    int equipAvatarTargetSlot = 0; // 0=Slot 1, 1=Slot 2, 2=Slot 3
+
+
     int generalDesignCategory = 0;
     int selBodyIdx = 1;
     int selPropIdx = 1;
@@ -322,7 +327,7 @@ bool runUsaOverworldUi()
 
     if (keyPressed(KEY_ESC))
     {
-        if (avatarSkillTreeOpen) { avatarSkillTreeOpen = false; return true; } if (generalDesignBayOpen) { generalDesignBayOpen = false; return true; }
+        if (equipAvatarOpen) { equipAvatarOpen = false; return true; } if (equipAvatarOpen) { equipAvatarOpen = false; return true; } if (equipAvatarOpen) { equipAvatarOpen = false; return true; } if (avatarSkillTreeOpen) { avatarSkillTreeOpen = false; return true; } if (generalDesignBayOpen) { generalDesignBayOpen = false; return true; }
         systemMenuOpen = !systemMenuOpen;
         return true;
     }
@@ -333,7 +338,188 @@ bool runUsaOverworldUi()
         {
             generalDesignBayOpen = false;
             avatarSkillTreeOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
             systemMenuOpen = !systemMenuOpen;
+            return true;
+        }
+        if (equipAvatarOpen)
+        {
+            const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+            const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+            if (hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy))
+                || hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)))
+            {
+                equipAvatarOpen = false;
+                overworldStatus = "Closed Command Avatar Equipment Armory.";
+                return true;
+            }
+            // Active Turret Slot selector (SLOT 1, SLOT 2, SLOT 3) + Unequip Slot
+            for (int sl = 0; sl < 3; ++sl)
+            {
+                int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+                if (hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)))
+                {
+                    equipAvatarTargetSlot = sl;
+                    overworldStatus = "Selected Target Turret Slot " + std::to_string(sl + 1);
+                    return true;
+                }
+            }
+            if (hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)))
+            {
+                camp.general.equippedSlotUid[equipAvatarTargetSlot] = 0;
+                camp.saveToPhysfs();
+                overworldStatus = "Unequipped Turret Slot " + std::to_string(equipAvatarTargetSlot + 1) + ".";
+                return true;
+            }
+            // 6 Weapon Category Tabs
+            const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+            for (int c = 0; c < 6; ++c)
+            {
+                int cxBtn = dx0 + static_cast<int>(24 * sx) + c * (catW + catGap);
+                int cyBtn = dy0 + static_cast<int>(110 * sy);
+                if (hitRect(mx, my, cxBtn, cyBtn, catW, catH))
+                {
+                    equipAvatarCategory = c;
+                    return true;
+                }
+            }
+            // Weapon cards in selected category
+            int shown = 0;
+            for (const auto& it : camp.general.weaponInventory)
+            {
+                if (it.category != equipAvatarCategory) continue;
+                int row = shown / 2, col = shown % 2;
+                int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+                int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+                int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+                if (row < 4 && hitRect(mx, my, cardX, cardY, cardW, cardH))
+                {
+                    for (int sl = 0; sl < 3; ++sl) if (camp.general.equippedSlotUid[sl] == it.uid) camp.general.equippedSlotUid[sl] = 0;
+                    camp.general.equippedSlotUid[equipAvatarTargetSlot] = it.uid;
+                    camp.saveToPhysfs();
+                    overworldStatus = std::string("Equipped [") + usaGetRarityName(it.rarity) + "] " + it.displayName + " into Slot " + std::to_string(equipAvatarTargetSlot + 1);
+                    return true;
+                }
+                shown++;
+            }
+            return true;
+        }
+        if (equipAvatarOpen)
+        {
+            const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+            const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+            if (hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy))
+                || hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)))
+            {
+                equipAvatarOpen = false;
+                overworldStatus = "Closed Command Avatar Equipment Armory.";
+                return true;
+            }
+            for (int sl = 0; sl < 3; ++sl)
+            {
+                int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+                if (hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)))
+                {
+                    equipAvatarTargetSlot = sl;
+                    overworldStatus = "Selected Target Turret Slot " + std::to_string(sl + 1);
+                    return true;
+                }
+            }
+            if (hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)))
+            {
+                camp.general.equippedSlotUid[equipAvatarTargetSlot] = 0;
+                camp.saveToPhysfs();
+                overworldStatus = "Unequipped Turret Slot " + std::to_string(equipAvatarTargetSlot + 1) + ".";
+                return true;
+            }
+            const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+            for (int c = 0; c < 6; ++c)
+            {
+                int cxBtn = dx0 + static_cast<int>(24 * sx) + c * (catW + catGap);
+                int cyBtn = dy0 + static_cast<int>(110 * sy);
+                if (hitRect(mx, my, cxBtn, cyBtn, catW, catH))
+                {
+                    equipAvatarCategory = c;
+                    return true;
+                }
+            }
+            int shown = 0;
+            for (const auto& it : camp.general.weaponInventory)
+            {
+                if (it.category != equipAvatarCategory) continue;
+                int row = shown / 2, col = shown % 2;
+                int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+                int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+                int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+                if (row < 4 && hitRect(mx, my, cardX, cardY, cardW, cardH))
+                {
+                    for (int sl = 0; sl < 3; ++sl) if (camp.general.equippedSlotUid[sl] == it.uid) camp.general.equippedSlotUid[sl] = 0;
+                    camp.general.equippedSlotUid[equipAvatarTargetSlot] = it.uid;
+                    camp.saveToPhysfs();
+                    overworldStatus = std::string("Equipped [") + usaGetRarityName(it.rarity) + "] " + it.displayName + " into Slot " + std::to_string(equipAvatarTargetSlot + 1);
+                    return true;
+                }
+                shown++;
+            }
+            return true;
+        }
+        if (equipAvatarOpen)
+        {
+            const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+            const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+            if (hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy))
+                || hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)))
+            {
+                equipAvatarOpen = false;
+                overworldStatus = "Closed Command Avatar Equipment Armory.";
+                return true;
+            }
+            for (int sl = 0; sl < 3; ++sl)
+            {
+                int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+                if (hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)))
+                {
+                    equipAvatarTargetSlot = sl;
+                    overworldStatus = "Selected Target Turret Slot " + std::to_string(sl + 1);
+                    return true;
+                }
+            }
+            if (hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)))
+            {
+                camp.general.equippedSlotUid[equipAvatarTargetSlot] = 0;
+                camp.saveToPhysfs();
+                overworldStatus = "Unequipped Turret Slot " + std::to_string(equipAvatarTargetSlot + 1) + ".";
+                return true;
+            }
+            const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+            for (int c = 0; c < 6; ++c)
+            {
+                if (hitRect(mx, my, dx0 + static_cast<int>(24 * sx) + c * (catW + catGap), dy0 + static_cast<int>(110 * sy), catW, catH))
+                {
+                    equipAvatarCategory = c;
+                    return true;
+                }
+            }
+            int shown = 0;
+            for (const auto& it : camp.general.weaponInventory)
+            {
+                if (it.category != equipAvatarCategory) continue;
+                int row = shown / 2, col = shown % 2;
+                int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+                int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+                int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+                if (row < 4 && hitRect(mx, my, cardX, cardY, cardW, cardH))
+                {
+                    for (int sl = 0; sl < 3; ++sl) if (camp.general.equippedSlotUid[sl] == it.uid) camp.general.equippedSlotUid[sl] = 0;
+                    camp.general.equippedSlotUid[equipAvatarTargetSlot] = it.uid;
+                    camp.saveToPhysfs();
+                    overworldStatus = std::string("Equipped [") + usaGetRarityName(it.rarity) + "] " + it.displayName + " into Slot " + std::to_string(equipAvatarTargetSlot + 1);
+                    return true;
+                }
+                shown++;
+            }
             return true;
         }
         if (avatarSkillTreeOpen)
@@ -344,6 +530,9 @@ bool runUsaOverworldUi()
                 || hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy)))
             {
                 avatarSkillTreeOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
                 overworldStatus = "Closed Command Avatar Skill Tree.";
                 return true;
             }
@@ -385,6 +574,9 @@ bool runUsaOverworldUi()
             {
                 generalDesignBayOpen = false;
             avatarSkillTreeOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
                 overworldStatus = "Closed Dragon Command General Design Bay.";
                 return true;
             }
@@ -429,6 +621,9 @@ bool runUsaOverworldUi()
                 camp.saveToPhysfs();
                 generalDesignBayOpen = false;
             avatarSkillTreeOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
                 overworldStatus = "Dragon Command General design saved & locked.";
                 return true;
             }
@@ -436,6 +631,9 @@ bool runUsaOverworldUi()
             {
                 generalDesignBayOpen = false;
             avatarSkillTreeOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
+            equipAvatarOpen = false;
                 overworldStatus = "Exited Dragon Command General Design Bay.";
                 return true;
             }
@@ -465,11 +663,11 @@ bool runUsaOverworldUi()
             }
         }
 
-        const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(105 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
-        std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "C-AVATAR" }};
-        for (int tb = 0; tb < 4; ++tb)
+        const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(83 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
+        std::array<const char*, 5> tabNames = {{ "SECTOR", "TAC-OPS", "RESEARCH", "DESIGN", "C-AVATAR" }};
+        for (int tb = 0; tb < 5; ++tb)
         {
-            if (hitRect(mx, my, tabStartX + tb * (tabW + tabGap), tabY, tabW, tabH)) { activeRightTab = tb; overworldStatus = std::string("Console Tab: ") + tabNames[tb]; if (tb == 2) usaOpenOverworldDesigner(UsaOverworldDesignMode::CAMPAIGN_DESIGN); return true; }
+            if (hitRect(mx, my, tabStartX + tb * (tabW + tabGap), tabY, tabW, tabH)) { activeRightTab = tb; overworldStatus = std::string("Console Tab: ") + tabNames[tb]; if (tb == 3) usaOpenOverworldDesigner(UsaOverworldDesignMode::CAMPAIGN_DESIGN); return true; }
         }
 
         const int bx = static_cast<int>(922 * sx), bw = static_cast<int>(411 * sx);
@@ -510,7 +708,7 @@ bool runUsaOverworldUi()
             overworldStatus = "[!] Must border an owned state to invade " + sel.name;
             return true;
         }
-        else if (activeRightTab == 1)
+        else if (activeRightTab == 2)
         {
             for (int t = 0; t < static_cast<int>(camp.techs.size()); ++t)
             {
@@ -522,7 +720,7 @@ bool runUsaOverworldUi()
                 }
             }
         }
-        else if (activeRightTab == 2)
+        else if (activeRightTab == 3)
         {
             int pBtnW = static_cast<int>(40 * sx), rowH = static_cast<int>(32 * sy);
             if (hitRect(mx, my, bx, static_cast<int>(158 * sy), pBtnW, rowH)) selBodyIdx = (selBodyIdx + static_cast<int>(camp.bodies.size()) - 1) % static_cast<int>(camp.bodies.size());
@@ -549,7 +747,7 @@ bool runUsaOverworldUi()
                 return true;
             }
         }
-        if (activeRightTab == 3)
+        if (activeRightTab == 4)
         {
             for (int v = 0; v < std::min<int>(5, static_cast<int>(camp.general.variants.size())); ++v)
             {
@@ -575,6 +773,14 @@ bool runUsaOverworldUi()
                 overworldStatus = "Opened Command Avatar Skill Tree.";
                 return true;
             }
+            if (hitRect(mx, my, bx, static_cast<int>(346 * sy), bw, static_cast<int>(38 * sy)))
+            {
+                equipAvatarOpen = true;
+                overworldStatus = "Opened Command Avatar Weapon Armory (" + std::to_string(camp.general.weaponInventory.size()) + " items).";
+                return true;
+            }
+
+
         }
     }
     return true;
@@ -691,9 +897,9 @@ void renderUsaOverworldUi()
     for (int i = 0; i < static_cast<int>(camp.states.size()); ++i) { const Territory& st = camp.states[i]; bool isSel = (i == camp.selectedIndex), isHov = usaPointInPolygon(hoverPt, st.polygon); int cx = static_cast<int>(std::lround((st.labelPos.x + 8.0f) * sx)), cy = static_cast<int>(std::lround((st.labelPos.y + 5.0f) * mapScaleY + mapOffY)); int ox = 0, oy = 0; if (st.code == "RI") { ox = 26; oy = 10; } else if (st.code == "CT") { ox = 24; oy = 22; } else if (st.code == "DE") { ox = 26; oy = 6; } else if (st.code == "NJ") { ox = 24; oy = -2; } else if (st.code == "MD") { ox = 22; oy = 18; } if (ox != 0 || oy != 0) { int lx = cx + static_cast<int>(ox * sx), ly = cy + static_cast<int>(oy * sy); iV_Line(cx, cy, lx, ly, pal_RGBA(165, 195, 230, 220)); drawStateInitialBadge(st.code, lx, ly, isSel, isHov); } else { drawStateInitialBadge(st.code, cx, cy, isSel, isHov); } }
     uint64_t rMs = SDL_GetTicks(); int scanX = mapX + 4 + static_cast<int>((static_cast<float>(rMs % 4400ULL) / 4400.0f) * static_cast<float>(mapW - 8)); for (int b = 1; b <= 14; ++b) { int bx0 = std::max(mapX + 4, scanX - b * 5); int bx1 = bx0 + 5; if (bx1 > mapX + 4) pie_UniTransBoxFill(bx0, mapY + 4, bx1, mapY + mapH - 4, pal_RGBA(45, 215, 255, static_cast<uint8_t>(std::max(0, 62 - b * 4)))); } iV_Line(scanX, mapY + 4, scanX, mapY + mapH - 4, pal_RGBA(155, 248, 255, 235)); { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("SAT-LINK // CONUS GRID 38N 97W", static_cast<float>(mapX + 14), static_cast<float>(mapY + 18), font_regular); }
     std::vector<UsaFaction> activeFactions = { UsaFaction::THE_PROJECT, UsaFaction::NEW_PARADIGM }; std::vector<int> factionCounts = { 0, 0 }; for (const auto& st : camp.states) { auto it = std::find(activeFactions.begin(), activeFactions.end(), st.owner); if (it == activeFactions.end()) { activeFactions.push_back(st.owner); factionCounts.push_back(1); } else { factionCounts[std::distance(activeFactions.begin(), it)]++; } } std::vector<size_t> visIdx; for (size_t f = 0; f < activeFactions.size(); ++f) { if (factionCounts[f] > 0 || activeFactions[f] == UsaFaction::THE_PROJECT || activeFactions[f] == UsaFaction::NEW_PARADIGM) visIdx.push_back(f); } int cols = 5, rows = std::max(1, (static_cast<int>(visIdx.size()) + cols - 1) / cols); int legH = rows * 18 + 8, legX = mapX + 10, legY = mapY + mapH - legH - 6, legW = mapW - 20; pie_UniTransBoxFill(legX, legY, legX + legW, legY + legH, pal_RGBA(10, 17, 27, 240)); iV_Box(legX, legY, legX + legW, legY + legH, pal_RGBA(56, 86, 122, 230)); int colW = (legW - 16) / cols; for (size_t idx = 0; idx < visIdx.size(); ++idx) { size_t f = visIdx[idx]; int r = static_cast<int>(idx) / cols, c = static_cast<int>(idx) % cols; int curX = legX + 10 + c * colW, curY = legY + 5 + r * 18; UsaColor fc = getUsaFactionColor(activeFactions[f], false); pie_BoxFill(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(fc.r, fc.g, fc.b, 255)); iV_Box(curX, curY + 1, curX + 11, curY + 12, pal_RGBA(std::min(255, fc.r + 85), std::min(255, fc.g + 85), std::min(255, fc.b + 85), 255)); std::string entry = getUsaFactionName(activeFactions[f]) + " [" + std::to_string(factionCounts[f]) + "]"; { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(entry.c_str(), static_cast<float>(curX + 16), static_cast<float>(curY + 11), font_regular); } }
-    const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(105 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
-    std::array<const char*, 4> tabNames = {{ "SECTOR", "RESEARCH", "DESIGN", "C-AVATAR" }};
-    for (int tb = 0; tb < 4; ++tb)
+    const int tabStartX = static_cast<int>(910 * sx), tabY = static_cast<int>(65 * sy), tabW = static_cast<int>(83 * sx), tabH = static_cast<int>(36 * sy), tabGap = static_cast<int>(5 * sx);
+    std::array<const char*, 5> tabNames = {{ "SECTOR", "TAC-OPS", "RESEARCH", "DESIGN", "C-AVATAR" }};
+    for (int tb = 0; tb < 5; ++tb)
     {
         int tx = tabStartX + tb * (tabW + tabGap);
         bool active = (activeRightTab == tb);
@@ -741,6 +947,15 @@ void renderUsaOverworldUi()
     }
     else if (activeRightTab == 1)
     {
+        drawWzPlate(bx, static_cast<int>(122 * sy), bw, static_cast<int>(170 * sy), pal_RGBA(12, 18, 28, 250), pal_RGBA(255, 165, 65, 255), false);
+        { iV_SetTextColour(pal_RGBA(255, 195, 95, 255)); iV_DrawText("TAC-OPS // SPECIAL OPERATIONS COMMAND", 934.0f * sx, 146.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("Deploy your Command Avatar into high-risk", 934.0f * sx, 174.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("Tac-Ops zones to recover 5-tier ARPG weapons", 934.0f * sx, 198.0f * sy, font_regular); }
+        { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("with randomized stats & Rare+ combat affixes.", 934.0f * sx, 222.0f * sy, font_regular); }
+        { iV_SetTextColour(pal_RGBA(120, 245, 175, 255)); iV_DrawText(("ARMORY STOCKPILE: " + std::to_string(camp.general.weaponInventory.size()) + " LOOTED WEAPONS").c_str(), 934.0f * sx, 256.0f * sy, font_regular); }
+    }
+    else if (activeRightTab == 2)
+    {
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("STRATEGIC RESEARCH MODULES:", 926.0f * sx, 134.0f * sy, font_regular); }
         for (int t = 0; t < static_cast<int>(camp.techs.size()); ++t)
         {
@@ -751,7 +966,7 @@ void renderUsaOverworldUi()
                 tech.unlocked ? pal_RGBA(95, 225, 155, 255) : pal_RGBA(85, 140, 195, 255), !systemMenuOpen && hitRect(mx, my, bx, ty, bw, th));
         }
     }
-    else if (activeRightTab == 2)
+    else if (activeRightTab == 3)
     {
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("EXPEDITIONARY UNIT BLUEPRINT:", 926.0f * sx, 138.0f * sy, font_regular); }
         const auto& curB = camp.bodies[selBodyIdx]; const auto& curP = camp.props[selPropIdx]; const auto& curW = camp.weapons[selWeapIdx];
@@ -765,7 +980,7 @@ void renderUsaOverworldUi()
         for (size_t i = 0; i < std::min<size_t>(9, camp.squad.size()); ++i)
             { iV_SetTextColour(WZCOL_WHITE); iV_DrawText(("[" + std::to_string(camp.squad[i].count) + "x] " + camp.squad[i].name).c_str(), 928.0f * sx, (390.0f + i * 26.0f) * sy, font_regular); }
     }
-    else if (activeRightTab == 3)
+    else if (activeRightTab == 4)
     {
         drawWzPlate(bx, static_cast<int>(120 * sy), bw, static_cast<int>(124 * sy), pal_RGBA(12, 18, 28, 250), pal_RGBA(245, 195, 75, 255), false);
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("UNIT: COMMAND AVATAR [DRAGON CHASSIS]", 934.0f * sx, 142.0f * sy, font_regular); }
@@ -777,16 +992,19 @@ void renderUsaOverworldUi()
                      pal_RGBA(32, 76, 132, 255), pal_RGBA(125, 210, 255, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && hitRect(mx, my, bx, static_cast<int>(254 * sy), bw, static_cast<int>(38 * sy)));
 
         drawWzButton(bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy), "SKILL TREE",
-                     pal_RGBA(78, 56, 22, 255), pal_RGBA(245, 195, 75, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && hitRect(mx, my, bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy)));
+                     pal_RGBA(78, 56, 22, 255), pal_RGBA(245, 195, 75, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && !equipAvatarOpen && hitRect(mx, my, bx, static_cast<int>(300 * sy), bw, static_cast<int>(38 * sy)));
 
-        drawWzPlate(bx, static_cast<int>(350 * sy), bw, static_cast<int>(298 * sy), pal_RGBA(12, 18, 28, 240), pal_RGBA(55, 85, 125, 230), false);
-        { iV_SetTextColour(pal_RGBA(135, 220, 255, 255)); iV_DrawText("ACTIVE C-AVATAR SKILL MATRIX:", 934.0f * sx, 372.0f * sy, font_regular); }
-        for (int g = 0; g < static_cast<int>(camp.general.upgrades.size()); ++g)
+        drawWzButton(bx, static_cast<int>(346 * sy), bw, static_cast<int>(38 * sy), "EQUIP AVATAR (" + std::to_string(camp.general.weaponInventory.size()) + ")",
+                     pal_RGBA(58, 34, 88, 255), pal_RGBA(195, 125, 255, 255), !systemMenuOpen && !generalDesignBayOpen && !avatarSkillTreeOpen && !equipAvatarOpen && hitRect(mx, my, bx, static_cast<int>(346 * sy), bw, static_cast<int>(38 * sy)));
+
+        drawWzPlate(bx, static_cast<int>(394 * sy), bw, static_cast<int>(256 * sy), pal_RGBA(12, 18, 28, 240), pal_RGBA(55, 85, 125, 230), false);
+        { iV_SetTextColour(pal_RGBA(135, 220, 255, 255)); iV_DrawText("EQUIPPED TAC-OPS ARMAMENTS:", 934.0f * sx, 416.0f * sy, font_regular); }
+        for (int sl = 0; sl < 3; ++sl)
         {
-            const auto& node = camp.general.upgrades[g];
-            std::string line = "[LVL " + std::to_string(node.level) + "/" + std::to_string(node.maxLevel) + "] " + node.label;
-            iV_SetTextColour(node.level > 0 ? pal_RGBA(120, 245, 175, 255) : pal_RGBA(190, 210, 230, 255));
-            iV_DrawText(line.c_str(), 934.0f * sx, (400.0f + g * 34.0f) * sy, font_regular);
+            const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl);
+            std::string line = "SLOT " + std::to_string(sl + 1) + ": " + (eq ? (std::string("[") + usaGetRarityName(eq->rarity) + "] " + eq->displayName) : "STANDARD ISSUE");
+            iV_SetTextColour(eq ? pal_RGBA(255, 215, 105, 255) : pal_RGBA(185, 200, 220, 255));
+            iV_DrawText(line.c_str(), 934.0f * sx, (444.0f + sl * 28.0f) * sy, font_regular);
         }
     }
     // Dedicated END TURN Button at bottom of Right Console
@@ -943,6 +1161,99 @@ void renderUsaOverworldUi()
         { iV_SetTextColour(WZCOL_WHITE); iV_DrawText("CLOSE BAY", static_cast<float>(exX + 46), static_cast<float>(btnY + 26), font_regular); }
     }
 
+    if (equipAvatarOpen)
+    {
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 195));
+        const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+        const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+        drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(12, 18, 28, 252), pal_RGBA(195, 125, 255, 255), true);
+        iV_SetTextColour(pal_RGBA(215, 165, 255, 255));
+        iV_DrawText("EQUIP COMMAND AVATAR  //  TAC-OPS 5-TIER WEAPON ARMORY", static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 28 * sy), font_large);
+        drawWzButton(dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy), "X",
+                     pal_RGBA(115, 28, 28, 255), pal_RGBA(255, 115, 115, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)));
+
+        for (int sl = 0; sl < 3; ++sl)
+        {
+            int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+            const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl);
+            bool selSl = (equipAvatarTargetSlot == sl);
+            std::string slTxt = "SLOT " + std::to_string(sl + 1) + ": " + (eq ? eq->displayName : "EMPTY");
+            drawWzButton(sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy), slTxt,
+                         selSl ? pal_RGBA(46, 32, 78, 255) : pal_RGBA(20, 28, 42, 245),
+                         selSl ? pal_RGBA(225, 165, 255, 255) : pal_RGBA(85, 125, 175, 240),
+                         hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)));
+        }
+        drawWzButton(dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy),
+                     "UNEQUIP SLOT " + std::to_string(equipAvatarTargetSlot + 1),
+                     pal_RGBA(88, 28, 34, 245), pal_RGBA(255, 120, 120, 255),
+                     hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)));
+
+        const char* kCats[6] = { "MACHINEGUNS", "CANNONS", "ROCKETS", "MISSILES", "ENERGY / LASER", "FLAMER / MORTAR" };
+        const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+        for (int c = 0; c < 6; ++c)
+        {
+            int cxBtn = dx0 + static_cast<int>(24 * sx) + c * (catW + catGap);
+            int cyBtn = dy0 + static_cast<int>(110 * sy);
+            bool activeC = (equipAvatarCategory == c);
+            drawWzButton(cxBtn, cyBtn, catW, catH, kCats[c],
+                         activeC ? pal_RGBA(32, 82, 138, 255) : pal_RGBA(18, 26, 38, 245),
+                         activeC ? pal_RGBA(130, 220, 255, 255) : pal_RGBA(65, 105, 150, 240),
+                         hitRect(mx, my, cxBtn, cyBtn, catW, catH));
+        }
+
+        auto getRarityCol = [](AvatarWeaponRarity r) -> PIELIGHT {
+            switch (r) {
+                case AvatarWeaponRarity::UNCOMMON:  return pal_RGBA(85, 235, 125, 255);
+                case AvatarWeaponRarity::RARE:      return pal_RGBA(80, 175, 255, 255);
+                case AvatarWeaponRarity::EPIC:      return pal_RGBA(195, 105, 255, 255);
+                case AvatarWeaponRarity::LEGENDARY: return pal_RGBA(255, 195, 55, 255);
+                default:                            return pal_RGBA(210, 215, 225, 255);
+            }
+        };
+
+        int shown = 0;
+        for (const auto& it : camp.general.weaponInventory)
+        {
+            if (it.category != equipAvatarCategory) continue;
+            int row = shown / 2, col = shown % 2;
+            if (row >= 4) break;
+            int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+            int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+            int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+            PIELIGHT rCol = getRarityCol(it.rarity);
+            bool isEq = (camp.general.equippedSlotUid[0] == it.uid || camp.general.equippedSlotUid[1] == it.uid || camp.general.equippedSlotUid[2] == it.uid);
+            drawWzPlate(cardX, cardY, cardW, cardH, isEq ? pal_RGBA(28, 44, 68, 250) : pal_RGBA(16, 22, 34, 245), rCol, false);
+
+            std::string hdr = std::string("[") + usaGetRarityName(it.rarity) + "] " + it.displayName + (isEq ? "  [EQUIPPED]" : "");
+            iV_SetTextColour(rCol);
+            iV_DrawText(hdr.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 22 * sy), font_regular);
+
+            std::string stats;
+            if (it.bonusDamagePct > 0) stats += "+" + std::to_string(it.bonusDamagePct) + "% DMG  ";
+            if (it.bonusRofPct > 0) stats += "+" + std::to_string(it.bonusRofPct) + "% ROF  ";
+            if (it.bonusArmorPenPct > 0) stats += "+" + std::to_string(it.bonusArmorPenPct) + "% PEN  ";
+            if (it.bonusRangePct > 0) stats += "+" + std::to_string(it.bonusRangePct) + "% RNG  ";
+            if (it.bonusRotPct > 0) stats += "+" + std::to_string(it.bonusRotPct) + "% ROT";
+            if (stats.empty()) stats = "BASE FACTORY SPEC";
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(stats.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 44 * sy), font_regular);
+
+            if (it.affix != AvatarWeaponAffix::NONE)
+            {
+                std::string affTxt = std::string("SPECIAL EFFECT: ") + usaGetAffixName(it.affix);
+                iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+                iV_DrawText(affTxt.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 64 * sy), font_regular);
+            }
+            shown++;
+        }
+        if (shown == 0)
+        {
+            iV_SetTextColour(pal_RGBA(165, 185, 210, 240));
+            iV_DrawText("NO WEAPONS IN THIS CATEGORY YET — COMPLETE TAC-OPS MISSIONS TO RECOVER LOOT.", static_cast<float>(dx0 + 28 * sx), static_cast<float>(dy0 + 190 * sy), font_regular);
+        }
+        drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy), "CLOSE ARMORY",
+                     pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)));
+    }
     if (avatarSkillTreeOpen)
     {
         pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 185));
@@ -975,6 +1286,192 @@ void renderUsaOverworldUi()
         }
         drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy), "CLOSE SKILL TREE",
                      pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(56 * sy), static_cast<int>(190 * sx), static_cast<int>(40 * sy)));
+    }
+    if (equipAvatarOpen)
+    {
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 195));
+        const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+        const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+        drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(12, 18, 28, 252), pal_RGBA(195, 125, 255, 255), true);
+        iV_SetTextColour(pal_RGBA(215, 165, 255, 255));
+        iV_DrawText("EQUIP COMMAND AVATAR  //  TAC-OPS 5-TIER WEAPON ARMORY", static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 28 * sy), font_large);
+        drawWzButton(dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy), "X",
+                     pal_RGBA(115, 28, 28, 255), pal_RGBA(255, 115, 115, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)));
+
+        for (int sl = 0; sl < 3; ++sl)
+        {
+            int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+            const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl);
+            bool selSl = (equipAvatarTargetSlot == sl);
+            std::string slTxt = "SLOT " + std::to_string(sl + 1) + ": " + (eq ? eq->displayName : "EMPTY");
+            drawWzButton(sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy), slTxt,
+                         selSl ? pal_RGBA(46, 32, 78, 255) : pal_RGBA(20, 28, 42, 245),
+                         selSl ? pal_RGBA(225, 165, 255, 255) : pal_RGBA(85, 125, 175, 240),
+                         hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)));
+        }
+        drawWzButton(dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy),
+                     "UNEQUIP SLOT " + std::to_string(equipAvatarTargetSlot + 1),
+                     pal_RGBA(88, 28, 34, 245), pal_RGBA(255, 120, 120, 255),
+                     hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)));
+
+        const char* kCats[6] = { "MACHINEGUNS", "CANNONS", "ROCKETS", "MISSILES", "ENERGY / LASER", "FLAMER / MORTAR" };
+        const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+        for (int c = 0; c < 6; ++c)
+        {
+            int cxBtn = dx0 + static_cast<int>(24 * sx) + c * (catW + catGap);
+            int cyBtn = dy0 + static_cast<int>(110 * sy);
+            bool activeC = (equipAvatarCategory == c);
+            drawWzButton(cxBtn, cyBtn, catW, catH, kCats[c],
+                         activeC ? pal_RGBA(32, 82, 138, 255) : pal_RGBA(18, 26, 38, 245),
+                         activeC ? pal_RGBA(130, 220, 255, 255) : pal_RGBA(65, 105, 150, 240),
+                         hitRect(mx, my, cxBtn, cyBtn, catW, catH));
+        }
+
+        auto getRarityCol = [](AvatarWeaponRarity r) -> PIELIGHT {
+            switch (r) {
+                case AvatarWeaponRarity::UNCOMMON:  return pal_RGBA(85, 235, 125, 255);
+                case AvatarWeaponRarity::RARE:      return pal_RGBA(80, 175, 255, 255);
+                case AvatarWeaponRarity::EPIC:      return pal_RGBA(195, 105, 255, 255);
+                case AvatarWeaponRarity::LEGENDARY: return pal_RGBA(255, 195, 55, 255);
+                default:                            return pal_RGBA(210, 215, 225, 255);
+            }
+        };
+
+        int shown = 0;
+        for (const auto& it : camp.general.weaponInventory)
+        {
+            if (it.category != equipAvatarCategory) continue;
+            int row = shown / 2, col = shown % 2;
+            if (row >= 4) break;
+            int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+            int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+            int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+            PIELIGHT rCol = getRarityCol(it.rarity);
+            bool isEq = (camp.general.equippedSlotUid[0] == it.uid || camp.general.equippedSlotUid[1] == it.uid || camp.general.equippedSlotUid[2] == it.uid);
+            drawWzPlate(cardX, cardY, cardW, cardH, isEq ? pal_RGBA(28, 44, 68, 250) : pal_RGBA(16, 22, 34, 245), rCol, false);
+
+            std::string hdr = std::string("[") + usaGetRarityName(it.rarity) + "] " + it.displayName + (isEq ? "  [EQUIPPED]" : "");
+            iV_SetTextColour(rCol);
+            iV_DrawText(hdr.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 22 * sy), font_regular);
+
+            std::string stats;
+            if (it.bonusDamagePct > 0) stats += "+" + std::to_string(it.bonusDamagePct) + "% DMG  ";
+            if (it.bonusRofPct > 0) stats += "+" + std::to_string(it.bonusRofPct) + "% ROF  ";
+            if (it.bonusArmorPenPct > 0) stats += "+" + std::to_string(it.bonusArmorPenPct) + "% PEN  ";
+            if (it.bonusRangePct > 0) stats += "+" + std::to_string(it.bonusRangePct) + "% RNG  ";
+            if (it.bonusRotPct > 0) stats += "+" + std::to_string(it.bonusRotPct) + "% ROT";
+            if (stats.empty()) stats = "BASE FACTORY SPEC";
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(stats.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 44 * sy), font_regular);
+
+            if (it.affix != AvatarWeaponAffix::NONE)
+            {
+                std::string affTxt = std::string("SPECIAL EFFECT: ") + usaGetAffixName(it.affix);
+                iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+                iV_DrawText(affTxt.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 64 * sy), font_regular);
+            }
+            shown++;
+        }
+        if (shown == 0)
+        {
+            iV_SetTextColour(pal_RGBA(165, 185, 210, 240));
+            iV_DrawText("NO WEAPONS IN THIS CATEGORY YET — COMPLETE TAC-OPS MISSIONS TO RECOVER LOOT.", static_cast<float>(dx0 + 28 * sx), static_cast<float>(dy0 + 190 * sy), font_regular);
+        }
+        drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy), "CLOSE ARMORY",
+                     pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)));
+    }
+    if (equipAvatarOpen)
+    {
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 195));
+        const int dw = static_cast<int>(1040 * sx), dh = static_cast<int>(600 * sy);
+        const int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(85 * sy);
+        drawWzPlate(dx0, dy0, dw, dh, pal_RGBA(12, 18, 28, 252), pal_RGBA(195, 125, 255, 255), true);
+        iV_SetTextColour(pal_RGBA(215, 165, 255, 255));
+        iV_DrawText("EQUIP COMMAND AVATAR  //  TAC-OPS 5-TIER WEAPON ARMORY", static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 28 * sy), font_large);
+        drawWzButton(dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy), "X",
+                     pal_RGBA(115, 28, 28, 255), pal_RGBA(255, 115, 115, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(44 * sx), dy0 + 6, static_cast<int>(38 * sx), static_cast<int>(34 * sy)));
+
+        for (int sl = 0; sl < 3; ++sl)
+        {
+            int sxBtn = dx0 + static_cast<int>((24 + sl * 245) * sx), syBtn = dy0 + static_cast<int>(54 * sy);
+            const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl);
+            bool selSl = (equipAvatarTargetSlot == sl);
+            std::string slTxt = "SLOT " + std::to_string(sl + 1) + ": " + (eq ? eq->displayName : "EMPTY");
+            drawWzButton(sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy), slTxt,
+                         selSl ? pal_RGBA(46, 32, 78, 255) : pal_RGBA(20, 28, 42, 245),
+                         selSl ? pal_RGBA(225, 165, 255, 255) : pal_RGBA(85, 125, 175, 240),
+                         hitRect(mx, my, sxBtn, syBtn, static_cast<int>(235 * sx), static_cast<int>(44 * sy)));
+        }
+        drawWzButton(dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy),
+                     "UNEQUIP SLOT " + std::to_string(equipAvatarTargetSlot + 1),
+                     pal_RGBA(88, 28, 34, 245), pal_RGBA(255, 120, 120, 255),
+                     hitRect(mx, my, dx0 + static_cast<int>(765 * sx), dy0 + static_cast<int>(54 * sy), static_cast<int>(250 * sx), static_cast<int>(44 * sy)));
+
+        const char* kCats[6] = { "MACHINEGUNS", "CANNONS", "ROCKETS", "MISSILES", "ENERGY / LASER", "FLAMER / MORTAR" };
+        const int catW = static_cast<int>(160 * sx), catH = static_cast<int>(34 * sy), catGap = static_cast<int>(6 * sx);
+        for (int c = 0; c < 6; ++c)
+        {
+            int cxBtn = dx0 + static_cast<int>(24 * sx) + c * (catW + catGap);
+            int cyBtn = dy0 + static_cast<int>(110 * sy);
+            bool activeC = (equipAvatarCategory == c);
+            drawWzButton(cxBtn, cyBtn, catW, catH, kCats[c],
+                         activeC ? pal_RGBA(32, 82, 138, 255) : pal_RGBA(18, 26, 38, 245),
+                         activeC ? pal_RGBA(130, 220, 255, 255) : pal_RGBA(65, 105, 150, 240),
+                         hitRect(mx, my, cxBtn, cyBtn, catW, catH));
+        }
+
+        auto getRarityCol = [](AvatarWeaponRarity r) -> PIELIGHT {
+            switch (r) {
+                case AvatarWeaponRarity::UNCOMMON:  return pal_RGBA(85, 235, 125, 255);
+                case AvatarWeaponRarity::RARE:      return pal_RGBA(80, 175, 255, 255);
+                case AvatarWeaponRarity::EPIC:      return pal_RGBA(195, 105, 255, 255);
+                case AvatarWeaponRarity::LEGENDARY: return pal_RGBA(255, 195, 55, 255);
+                default:                            return pal_RGBA(210, 215, 225, 255);
+            }
+        };
+
+        int shown = 0;
+        for (const auto& it : camp.general.weaponInventory)
+        {
+            if (it.category != equipAvatarCategory) continue;
+            int row = shown / 2, col = shown % 2;
+            if (row >= 4) break;
+            int cardW = static_cast<int>(488 * sx), cardH = static_cast<int>(76 * sy);
+            int cardX = dx0 + static_cast<int>(24 * sx) + col * (cardW + static_cast<int>(16 * sx));
+            int cardY = dy0 + static_cast<int>(156 * sy) + row * (cardH + static_cast<int>(8 * sy));
+            PIELIGHT rCol = getRarityCol(it.rarity);
+            bool isEq = (camp.general.equippedSlotUid[0] == it.uid || camp.general.equippedSlotUid[1] == it.uid || camp.general.equippedSlotUid[2] == it.uid);
+            drawWzPlate(cardX, cardY, cardW, cardH, isEq ? pal_RGBA(28, 44, 68, 250) : pal_RGBA(16, 22, 34, 245), rCol, false);
+
+            std::string hdr = std::string("[") + usaGetRarityName(it.rarity) + "] " + it.displayName + (isEq ? "  [EQUIPPED]" : "");
+            iV_SetTextColour(rCol);
+            iV_DrawText(hdr.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 22 * sy), font_regular);
+
+            std::string stats;
+            if (it.bonusDamagePct > 0) stats += "+" + std::to_string(it.bonusDamagePct) + "% DMG  ";
+            if (it.bonusRofPct > 0) stats += "+" + std::to_string(it.bonusRofPct) + "% ROF  ";
+            if (it.bonusArmorPenPct > 0) stats += "+" + std::to_string(it.bonusArmorPenPct) + "% PEN  ";
+            if (it.bonusRangePct > 0) stats += "+" + std::to_string(it.bonusRangePct) + "% RNG  ";
+            if (it.bonusRotPct > 0) stats += "+" + std::to_string(it.bonusRotPct) + "% ROT";
+            if (stats.empty()) stats = "BASE FACTORY SPEC";
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(stats.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 44 * sy), font_regular);
+
+            if (it.affix != AvatarWeaponAffix::NONE)
+            {
+                std::string affTxt = std::string("SPECIAL EFFECT: ") + usaGetAffixName(it.affix);
+                iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+                iV_DrawText(affTxt.c_str(), static_cast<float>(cardX + 12 * sx), static_cast<float>(cardY + 64 * sy), font_regular);
+            }
+            shown++;
+        }
+        if (shown == 0)
+        {
+            iV_SetTextColour(pal_RGBA(165, 185, 210, 240));
+            iV_DrawText("NO WEAPONS IN THIS CATEGORY YET — COMPLETE TAC-OPS MISSIONS TO RECOVER LOOT.", static_cast<float>(dx0 + 28 * sx), static_cast<float>(dy0 + 190 * sy), font_regular);
+        }
+        drawWzButton(dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy), "CLOSE ARMORY",
+                     pal_RGBA(32, 62, 98, 255), pal_RGBA(120, 210, 255, 255), hitRect(mx, my, dx0 + dw - static_cast<int>(210 * sx), dy0 + dh - static_cast<int>(54 * sy), static_cast<int>(190 * sx), static_cast<int>(38 * sy)));
     }
     if (avatarSkillTreeOpen)
     {

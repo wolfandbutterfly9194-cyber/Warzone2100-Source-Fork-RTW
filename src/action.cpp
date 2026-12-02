@@ -1,3 +1,4 @@
+﻿#include "usa_campaign_state.h"
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -323,6 +324,15 @@ bool actionTargetTurret(BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, WEAPON *
 
 	// these are constants now and can be set up at the start of the function
 	int rotRate = DEG(ACTION_TURRET_ROTATION_RATE) * 4;
+if (psAttacker && psAttacker->type == OBJ_DROID) {
+const DROID* dAtk = static_cast<const DROID*>(psAttacker);
+if (dAtk->player == 0 && dAtk->getBodyStats() && dAtk->getBodyStats()->id == "Body14SUP") {
+int slot = static_cast<int>(psWeapon - dAtk->asWeaps);
+if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(slot)) {
+rotRate = rotRate * (100 + eq->bonusRotPct) / 100;
+}
+}
+}
 	int pitchRate = DEG(ACTION_TURRET_ROTATION_RATE) * 2;
 
 	// extra heavy weapons on some structures need to rotate and pitch more slowly

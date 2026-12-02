@@ -73,6 +73,24 @@ struct GeneralUpgradeNode
     int baseCost = 200;
 };
 
+enum class AvatarWeaponRarity : int { COMMON = 0, UNCOMMON = 1, RARE = 2, EPIC = 3, LEGENDARY = 4 };
+enum class AvatarWeaponAffix : int { NONE = 0, HIGH_EXPLOSIVE = 1, INCENDIARY = 2, ELECTRICAL = 3, DOUBLE_SHOT = 4 };
+
+struct AvatarWeaponItem
+{
+    int uid = 0;
+    std::string weaponId;
+    std::string displayName;
+    int category = 0; // 0=MG, 1=Cannon, 2=Rocket, 3=Missile, 4=Energy/Laser, 5=Flamer/Mortar
+    AvatarWeaponRarity rarity = AvatarWeaponRarity::COMMON;
+    AvatarWeaponAffix affix = AvatarWeaponAffix::NONE;
+    int bonusDamagePct = 0;
+    int bonusRofPct = 0;
+    int bonusArmorPenPct = 0;
+    int bonusRangePct = 0;
+    int bonusRotPct = 0;
+};
+
 struct UsaGeneralVariant
 {
     std::string name;
@@ -97,6 +115,9 @@ struct UsaGeneralState
     std::vector<UsaGeneralVariant> variants;
     int heroLevel = 1, heroXp = 0, statPoints = 0;
     int ptsHp = 0, ptsArmor = 0, ptsDamage = 0, ptsRange = 0, ptsRof = 0, ptsSpeed = 0;
+    int nextItemUid = 1;
+    std::vector<AvatarWeaponItem> weaponInventory;
+    int equippedSlotUid[3] = { 0, 0, 0 };
 };
 
 struct UsaCampaignState
@@ -138,6 +159,13 @@ bool usaIsHeroSalvoActive(uint32_t nowMs);
 float usaGetHeroSalvoRemainingSec(uint32_t nowMs);
 float usaGetHeroSalvoCooldownSec(uint32_t nowMs);
 void usaActivateHeroSalvo(uint32_t nowMs);
+extern bool bUsaTacOpsMode;
+const AvatarWeaponItem* usaGetEquippedAvatarSlotItem(int slotIdx);
+AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure);
+void usaTryDropTacOpsLoot(int victimMaxHp, bool isStructure);
+std::string usaGetLastLootToast(uint32_t nowMs);
+const char* usaGetRarityName(AvatarWeaponRarity r);
+const char* usaGetAffixName(AvatarWeaponAffix a);
 int usaGetHeroXpForNextLevel(int level);
 void usaAwardHeroKillXp(int victimMaxHp, bool isStructure);
 bool usaIsHeroSalvoActive(uint32_t nowMs);
