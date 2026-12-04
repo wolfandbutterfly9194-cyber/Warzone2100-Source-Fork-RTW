@@ -270,7 +270,7 @@ extern bool bUsaPrebattle, bUsaSimulatorMode, bUsaStripVanillaLobby;
 bUsaPrebattle = false;
 bUsaSimulatorMode = false;
 bUsaStripVanillaLobby = false;
-changeTitleMode(TITLE);
+extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 break;
 }
 default:
@@ -431,7 +431,7 @@ bool runTutorialMenu()
 		break;
 
 	case FRONTEND_QUIT:
-		changeTitleMode(TITLE);
+		extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 		break;
 
 	default:
@@ -441,7 +441,7 @@ bool runTutorialMenu()
 	// If close button pressed then return from this menu.
 	if (CancelPressed())
 	{
-		changeTitleMode(TITLE);
+		extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 	}
 
 	widgDisplayScreen(psWScreen);						// show the widgets currently running
@@ -563,7 +563,7 @@ bool runSinglePlayerMenu()
 			break;
 
 		case FRONTEND_QUIT:
-			changeTitleMode(TITLE);
+			extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 			break;
 
 		case FRONTEND_CHALLENGES:
@@ -581,7 +581,7 @@ bool runSinglePlayerMenu()
 
 		if (CancelPressed())
 		{
-			changeTitleMode(TITLE);
+			extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 		}
 	}
 
@@ -670,7 +670,7 @@ bool runMultiPlayerMenu()
 			break;
 
 		case FRONTEND_QUIT:
-			changeTitleMode(TITLE);
+			extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 			break;
 		default:
 			break;
@@ -678,7 +678,7 @@ bool runMultiPlayerMenu()
 
 		if (CancelPressed())
 		{
-			changeTitleMode(TITLE);
+			extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; extern bool bUsaTacOpsMode; bUsaTacOpsMode = false; changeTitleMode(TITLE);
 		}
 	}
 

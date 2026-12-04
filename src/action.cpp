@@ -1,4 +1,3 @@
-﻿#include "usa_campaign_state.h"
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -47,6 +46,7 @@
 #include "objmem.h"
 #include "move.h"
 #include "cmddroid.h"
+#include "usa_campaign_state.h"
 
 /* attack run distance */
 #define	VTOL_ATTACK_LENGTH		1000
@@ -1018,7 +1018,22 @@ void actionUpdateDroid(DROID *psDroid)
 			if (psDroid->numWeaps > 1)
 			{
 				// FUTURE TODO: Figure out what (if any) changes to this switch case might make sense for multi-weapon bodies
-				// To avoid log spam, make this a silent return for now
+				// Allow Command Avatar secondary weapons (e.g. Rocket-Pod) to acquire and fire at longer-range targets
+if (psDroid->player == 0 && psDroid->getBodyStats() && psDroid->getBodyStats()->id == "Body14SUP") {
+for (unsigned s = 1; s < psDroid->numWeaps; ++s) {
+if (psDroid->asWeaps[s].nStat > 0) {
+BASE_OBJECT* sTarg = psDroid->psActionTarget[s];
+if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) {
+BASE_OBJECT* bestT = nullptr;
+if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; }
+}
+if (sTarg && validTarget(psDroid, sTarg, s) && actionInRange(psDroid, sTarg, s) && actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) {
+combFire(&psDroid->asWeaps[s], psDroid, sTarg, s);
+}
+}
+}
+}
+// To avoid log spam, make this a silent return for now
 				return;
 			}
 			else
@@ -1125,7 +1140,16 @@ void actionUpdateDroid(DROID *psDroid)
 					bHasTarget = actionInRange(psDroid, psActionTarget, i, false);
 				}
 
-				if (i == 0 && !wallBlocked) { for (unsigned s = 1; s < psDroid->numWeaps; ++s) { if (psDroid->asWeaps[s].nStat > 0) { BASE_OBJECT* sTarg = psDroid->psActionTarget[s]; if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) { BASE_OBJECT* bestT = nullptr; if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; } else { sTarg = psActionTarget; } } if (sTarg && validTarget(psDroid, sTarg, s) && actionInRange(psDroid, sTarg, s) && actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) { combFire(&psDroid->asWeaps[s], psDroid, sTarg, s); } } } }
+				if (i == 0 && psDroid->player == 0 && psDroid->getBodyStats() && psDroid->getBodyStats()->id == "Body14SUP") {
+if (!psActionTarget || psActionTarget->died || !validTarget(psDroid, psActionTarget, 0) || !actionInRange(psDroid, psActionTarget, 0)) {
+BASE_OBJECT* bestPrimary = nullptr;
+if (aiBestNearestTarget(psDroid, &bestPrimary, 0) >= 0 && bestPrimary) {
+setDroidActionTarget(psDroid, bestPrimary, 0);
+psActionTarget = bestPrimary;
+}
+}
+}
+if (i == 0 && !wallBlocked) { for (unsigned s = 1; s < psDroid->numWeaps; ++s) { if (psDroid->asWeaps[s].nStat > 0) { BASE_OBJECT* sTarg = psDroid->psActionTarget[s]; if (!sTarg || sTarg->died || !validTarget(psDroid, sTarg, s) || !actionInRange(psDroid, sTarg, s)) { BASE_OBJECT* bestT = nullptr; if (aiBestNearestTarget(psDroid, &bestT, s) >= 0 && bestT) { setDroidActionTarget(psDroid, bestT, s); sTarg = bestT; } else { sTarg = psActionTarget; } } if (sTarg && validTarget(psDroid, sTarg, s) && actionInRange(psDroid, sTarg, s) && actionTargetTurret(psDroid, sTarg, &psDroid->asWeaps[s])) { combFire(&psDroid->asWeaps[s], psDroid, sTarg, s); } } } }
 				if (validTarget(psDroid, psActionTarget, i) && !wallBlocked)
 				{
 					int dirDiff = 0;

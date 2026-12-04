@@ -1,4 +1,4 @@
-﻿extern bool bUsaSessionActive;
+extern bool bUsaSessionActive;
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -116,7 +116,7 @@ static void	drawDroidAndStructureSelections();
 static bool usaIsHeroGeneral3D(const DROID *psDroid) {
 if (!psDroid || psDroid->player != 0) return false;
 const BODY_STATS *bs = psDroid->getBodyStats();
-if (bs && bs->id == "Body14SUP") return true;
+if (bs && (bs->id == "Body14SUP" || bs->id == "Body14SUPMk2")) return true;
 return std::strcmp(psDroid->aName, "Command Avatar") == 0 || std::strcmp(psDroid->aName, "Supreme Commander (Dragon HQ)") == 0;
 }
 static void	drawDroidSelections();

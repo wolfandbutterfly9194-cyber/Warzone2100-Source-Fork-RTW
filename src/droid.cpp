@@ -1,4 +1,4 @@
-﻿/*
+/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project

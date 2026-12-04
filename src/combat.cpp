@@ -1,4 +1,4 @@
-﻿/*
+/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project
@@ -56,7 +56,7 @@ static bool usaIsHeroGeneralObj(const BASE_OBJECT *psObj) {
 if (!psObj || psObj->type != OBJ_DROID || psObj->player != 0) return false;
 const DROID *d = static_cast<const DROID*>(psObj);
 const BODY_STATS *bs = d->getBodyStats();
-if (bs && bs->id == "Body14SUP") return true;
+if (bs && (bs->id == "Body14SUP" || bs->id == "Body10MBT" || bs->id == "Body11ABT")) return true;
 return std::strcmp(d->aName, "Command Avatar") == 0 || std::strcmp(d->aName, "Supreme Commander (Dragon HQ)") == 0;
 }
 bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, int weapon_slot)
@@ -95,7 +95,13 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	// See if reloadable weapon.
 	if (psStats->upgrade[psAttacker->player].reloadTime)
 	{
-		unsigned reloadTime = psWeap->lastFired + weaponReloadTime(*psStats, psAttacker->player);
+		UDWORD rawReload = weaponReloadTime(*psStats, psAttacker->player);
+if (usaIsHeroGeneralObj(psAttacker)) {
+const UsaGeneralState& gs = getUsaCampaignState().general;
+float m = 1.0f + 0.05f * gs.ptsRof + (usaIsHeroSalvoActive(gameTime) ? 2.0f : 0.0f);
+rawReload = static_cast<UDWORD>(std::max(1.0f, std::min<float>(rawReload, GAME_TICKS_PER_SEC * 2.0f) / m));
+}
+unsigned reloadTime = psWeap->lastFired + rawReload;
 		if (psWeap->ammo == 0)  // Out of ammo?
 		{
 			fireTime = std::max(fireTime, reloadTime);  // Have to wait for weapon to reload before firing.
@@ -135,7 +141,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	/* Check we can hit the target */
 	bool tall = (psAttacker->type == OBJ_DROID && ((DROID*)psAttacker)->isVtol())
 	            || (psAttacker->type == OBJ_STRUCTURE && ((STRUCTURE *)psAttacker)->pStructureType->height > 1);
-	if (proj_Direct(psStats) && !lineOfFire(psAttacker, psTarget, weapon_slot, tall))
+	if (proj_Direct(psStats) && !usaIsHeroGeneralObj(psAttacker) && !lineOfFire(psAttacker, psTarget, weapon_slot, tall))
 	{
 		// Can't see the target - can't hit it with direct fire
 		objTrace(psAttacker->id, "combFire(%u[%s]->%u): No direct line of sight to target",
@@ -182,7 +188,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 		}
 	}
 
-	int optimumLongRange = longRange; if (psAttacker->type == OBJ_DROID && ((const DROID*)psAttacker)->numWeaps > 1 && psStats->upgrade[psAttacker->player].reloadTime == 0 && proj_Direct(psStats)) { const DROID* dAtk = (const DROID*)psAttacker; for (unsigned w = 0; w < dAtk->numWeaps; ++w) { if (dAtk->asWeaps[w].nStat > 0) { const WEAPON_STATS* wSt = &asWeaponStats[dAtk->asWeaps[w].nStat]; if (proj_Direct(wSt)) { longRange = std::max<int>(longRange, proj_GetLongRange(*wSt, psAttacker->player)); } } } } int baseHitChance = 0;
+	int optimumLongRange = longRange; int baseHitChance = 0;
 	const int min_range = proj_GetMinRange(*psStats, psAttacker->player);
 	if (dist <= shortRange && dist >= min_range)
 	{
@@ -294,7 +300,7 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	bool bVisibleAnyway = psTarget->player == selectedPlayer;
 
 	// see if we were lucky to hit the target
-	bool isHit = static_cast<int>(gameRand(100)) <= resultHitChance;
+	if (usaIsHeroGeneralObj(psAttacker)) { resultHitChance = 100; } bool isHit = usaIsHeroGeneralObj(psAttacker) ? true : (static_cast<int>(gameRand(100)) <= resultHitChance);
 	if (isHit)
 	{
 		/* Kerrrbaaang !!!!! a hit */
@@ -341,6 +347,19 @@ bool combFire(WEAPON *psWeap, BASE_OBJECT *psAttacker, BASE_OBJECT *psTarget, in
 	CLIP(predict.y, 0, world_coord(mapHeight - 1));
 
 	proj_SendProjectileAngled(psWeap, psAttacker, psAttacker->player, predict, psTarget, bVisibleAnyway, weapon_slot, min_angle, fireTime);
+if (usaIsHeroGeneralObj(psAttacker) && proj_Direct(psStats)) {
+const iIMDShape* tracerImd = psStats->pInFlightGraphic ? psStats->pInFlightGraphic->displayModel() : (psStats->pMuzzleGraphic ? psStats->pMuzzleGraphic->displayModel() : nullptr);
+Vector3i startP = psAttacker->pos + Vector3i(0, 0, 48);
+Vector3i endP = predict + Vector3i(0, 0, 28);
+for (int step = 1; step <= 8; ++step) {
+Vector3i tp = startP + ((endP - startP) * step) / 8;
+if (step == 8) {
+addEffect(&tp, EFFECT_EXPLOSION, EXPLOSION_TYPE_SMALL, false, nullptr, 0);
+} else if (tracerImd != nullptr) {
+addEffect(&tp, EFFECT_EXPLOSION, EXPLOSION_TYPE_SPECIFIED, true, tracerImd, 1);
+}
+}
+}
 	return true;
 }
 

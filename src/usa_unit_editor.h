@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -25,3 +25,4 @@ const std::vector<SuperHeavyBlueprint>& usaGetSuperHeavyBlueprints();
 const SuperHeavyBlueprint* usaFindSuperHeavyByName(const std::string& name);
 void usaSaveSuperHeavyBlueprints(); void usaLoadSuperHeavyBlueprints(); void usaRegisterSuperHeavyTemplatesForPlayer(int player);
 extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName; void usaLaunchSimulatorArena();
+bool usaLoadCommandAvatarBlueprint(SuperHeavyBlueprint& outAv);

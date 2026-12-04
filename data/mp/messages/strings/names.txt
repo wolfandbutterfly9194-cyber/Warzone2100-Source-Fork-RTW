@@ -878,3 +878,7 @@ R-Comp-CommandTurret04			_("Command Turret IV")
 
 /* Custom Mod Entries */
 Body_SequelMk1	"Vanguard MBT Chassis"
+BodyOrcaV1		_("Orca Mk I")
+A0HabTower		_("Hab Unit Tower")
+Body14SUPMk2		_("Dragon Mk II")
+A0RoadTile		_("Asphalt Road")

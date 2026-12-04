@@ -719,13 +719,13 @@ return &asWeaponStats[i];
 return nullptr;
 };
 
-const char* defBodies[] = { "Body14SUP" };
+const char* defBodies[] = { "Body14SUP", "Body14SUPMk2" };
 const char* defProps[]  = { "wheeled01" };
 const char* defWeaps[]  = { "MG3Mk1", "Cannon2A-TMk1", "Rocket-Pod" };
 for (const char* id : defBodies) findAndUnlockBody(id);
 for (const char* id : defProps)  findAndUnlockProp(id);
 for (const char* id : defWeaps)  findAndUnlockWeap(id);
-if (!camp.general.variants.empty() && !camp.general.bodyId.empty()) { BODY_STATS* psBody = findAndUnlockBody("Body14SUP");
+if (!camp.general.variants.empty() && !camp.general.bodyId.empty()) { std::string activeAvatarBody = (camp.general.bodyId == "Body14SUPMk2") ? "Body14SUPMk2" : "Body14SUP"; BODY_STATS* psBody = findAndUnlockBody(activeAvatarBody.c_str());
 PROPULSION_STATS* psProp = findAndUnlockProp("wheeled01");
 auto isAllowedStartingWeap = [](const std::string& id) {
 return _stricmp(id.c_str(), "MG3Mk1") == 0 || _stricmp(id.c_str(), "Cannon2A-TMk1") == 0 || _stricmp(id.c_str(), "Rocket-Pod") == 0;
@@ -733,7 +733,7 @@ return _stricmp(id.c_str(), "MG3Mk1") == 0 || _stricmp(id.c_str(), "Cannon2A-TMk
 if (!isAllowedStartingWeap(camp.general.weapon1Id)) camp.general.weapon1Id = "Cannon2A-TMk1";
 if (!isAllowedStartingWeap(camp.general.weapon2Id)) camp.general.weapon2Id = "Rocket-Pod";
 camp.general.propId = "wheeled01";
-camp.general.bodyId = "Body14SUP";
+camp.general.bodyId = activeAvatarBody;
 WEAPON_STATS* psW1 = findAndUnlockWeap(camp.general.weapon1Id);
 WEAPON_STATS* psW2 = findAndUnlockWeap(camp.general.weapon2Id);
 
@@ -747,7 +747,7 @@ else
 {
 for (size_t i = 1; i < asBodyStats.size(); ++i)
 {
-if (_stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUP") == 0)
+if (_stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUP") == 0 || _stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUPMk2") == 0)
 {
 asBodyStats[i].designable = false;
 if (selectedPlayer < MAX_PLAYERS && apCompLists[selectedPlayer][COMP_BODY] != nullptr)

@@ -1264,6 +1264,11 @@ static void proj_ImpactFunc(PROJECTILE *psObj)
 		{
 			// Calculate the damage the weapon does to its target
 			unsigned int damage = calcDamage(weaponDamage(*psStats, psObj->player), psStats->weaponEffect, psObj->psDest);
+if (psObj->psSource && psObj->psSource->type == OBJ_DROID && psObj->psSource->player == 0 &&
+    static_cast<const DROID*>(psObj->psSource)->getBodyStats() &&
+    static_cast<const DROID*>(psObj->psSource)->getBodyStats()->id == "Body14SUP") {
+damage = std::max<unsigned int>(damage + 25u, (damage * 185u) / 100u);
+}
 
 			// If we are in a multi-player game and the attacker is our responsibility
 			if (bMultiPlayer && psObj->psSource)

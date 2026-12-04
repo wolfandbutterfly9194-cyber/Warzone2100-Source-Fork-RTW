@@ -1,4 +1,4 @@
-﻿#include <array>
+#include <array>
 #include "projectile.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -21,6 +21,7 @@ extern int usaBeachheadLzX, usaBeachheadLzY;
 #include "init.h"
 #include "levels.h"
 #include "structure.h"
+#include "combat.h"
 #include "research.h"
 #include "lib/widget/widget.h"
 #include <physfs.h>
@@ -52,6 +53,7 @@ extern bool godMode;
 extern bool radarPermitted;
 #include "objmem.h"
 #include "structure.h"
+#include "combat.h"
 #include "droid.h"
 #include "map.h"
 #include "order.h"
@@ -531,7 +533,7 @@ void dispatchOpforOrders(bool attackAll)
         idx++;
     }
 }
-static void runScavBuilderAndGarrisonPosture()
+[[maybe_unused]] static void runScavBuilderAndGarrisonPosture()
 {
     static const char* scavDefIds[] = { "A0BaBaBunker", "A0BaBaFlameTower", "A0BaBaGunTower", "A0BaBaRocketPit" };
     int bIdx = 0;
@@ -647,6 +649,34 @@ constexpr UDWORD ID_USA_SIM_SCAV8 = 91501;
 constexpr UDWORD ID_USA_SIM_SCAV24 = 91502;
 constexpr UDWORD ID_USA_SIM_KILLALL = 91503;
 constexpr UDWORD ID_USA_SIM_LEAVE = 91504;
+constexpr UDWORD ID_USA_SIM_TRUCK = 91505;
+
+void spawnSimTruck()
+{
+    int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8("Body1REC"));
+    int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("wheeled01"));
+    int cIdx = getCompFromID(COMP_CONSTRUCT, WzString::fromUtf8("Spade1Mk1"));
+    if (bIdx < 0 || pIdx < 0 || cIdx < 0) return;
+    if (apStructTypeLists[0] != nullptr && numStructureStats > 0) std::memset(apStructTypeLists[0], AVAILABLE, numStructureStats);
+    setPower(0, 50000);
+    int spawnX = usaBeachheadLzX, spawnY = usaBeachheadLzY;
+    for (DROID* d : apsDroidLists.at(0)) { if (d && !d->died) { spawnX = std::clamp(map_coord(d->pos.x) + 3, 4, mapWidth - 5); spawnY = std::clamp(map_coord(d->pos.y) + 2, 4, mapHeight - 5); break; } }
+    auto tmpl = std::make_unique<DROID_TEMPLATE>();
+    tmpl->name = WzString::fromUtf8("Sim Engineer Truck");
+    tmpl->id = WzString::fromUtf8("SimArenaTruck_" + std::to_string(++simSpawnSeq));
+    for (int c = 0; c < DROID_MAXCOMP; ++c) tmpl->asParts[c] = 0;
+    tmpl->asParts[COMP_BODY] = bIdx;
+    tmpl->asParts[COMP_PROPULSION] = pIdx;
+    tmpl->asParts[COMP_CONSTRUCT] = cIdx;
+    tmpl->numWeaps = 0;
+    tmpl->droidType = DROID_CONSTRUCT;
+    if (DROID_TEMPLATE* pt = addTemplate(0, std::move(tmpl)))
+    {
+        DROID* tr = reallyBuildDroid(pt, Position(world_coord(spawnX) + TILE_UNITS / 2, world_coord(spawnY) + TILE_UNITS / 2, 0), 0, false);
+        if (!tr) tr = reallyBuildDroid(pt, Position(world_coord(usaBeachheadLzX) + TILE_UNITS / 2, world_coord(usaBeachheadLzY) + TILE_UNITS / 2, 0), 0, false);
+        if (tr) { addDroid(tr, apsDroidLists); tr->selected = true; }
+    }
+}
 
 void spawnSimScavBatch(bool heavyHorde)
 {
@@ -720,6 +750,93 @@ void leaveSimulatorArena()
     bUsaEndSimRequest = true;
 }
 
+bool usaHandleCustomBattleEnd(bool won)
+{
+    if (!bUsaSessionActive) return false;
+    UsaCampaignState& camp = getUsaCampaignState();
+    extern bool bUsaSimulatorFromOverworld;
+    extern bool gUsaShowTacOpsCompletionScreen;
+
+    if (bUsaSimulatorMode)
+    {
+        leaveSimulatorArena();
+        return true;
+    }
+
+    usaClearTacOpsSessionDrops();
+    camp.lastBattleWon = won;
+    camp.lastBattleWasTacOps = bUsaTacOpsMode;
+
+    if (bUsaTacOpsMode)
+    {
+        if (won)
+        {
+            camp.power += 350;
+            camp.lastOpPowerGained = 350;
+            usaGrantTacOpsCompletionDrop(usaTacOpsTier);
+            camp.lastBattleTitle = "OPERATION SUCCEEDED  //  TIER " + std::to_string(std::max(1, usaTacOpsTier)) + " DEBRIEFING";
+            camp.lastBattleSubtitle = "OBJECTIVE CLEARED: +350 PWR  |  +" + std::to_string(camp.lastOpTechScrapGained) + " TECH SCRAP (TOTAL: " + std::to_string(camp.techScrap) + ")  |  5x RECOVERED LOOT";
+        }
+        else
+        {
+            camp.lastOpPowerGained = 0;
+            camp.lastOpTechScrapGained = 0;
+            camp.lastBattleTitle = "OPERATION FAILED  //  COMMAND AVATAR DOWN";
+            camp.lastBattleSubtitle = "MISSION ABORTED: +0 PWR  |  +0 TECH SCRAP  |  NO LOOT RECOVERED";
+        }
+    }
+    else
+    {
+        int tidx = camp.activeTargetIndex;
+        std::string stName = (tidx >= 0 && tidx < static_cast<int>(camp.states.size())) ? camp.states[tidx].name : "TARGET SECTOR";
+        if (camp.activeSessionIsDefense)
+        {
+            if (won)
+            {
+                int pwr = 250, scrap = 20;
+                camp.power += pwr; camp.techScrap += scrap;
+                camp.lastOpPowerGained = pwr; camp.lastOpTechScrapGained = scrap;
+                camp.lastBattleTitle = "TERRITORY DEFENDED  //  " + stName + " SECURED";
+                camp.lastBattleSubtitle = "DEFENSE VICTORY: +" + std::to_string(pwr) + " PWR  |  +" + std::to_string(scrap) + " TECH SCRAP (TOTAL: " + std::to_string(camp.techScrap) + ")";
+            }
+            else
+            {
+                if (tidx >= 0 && tidx < static_cast<int>(camp.states.size())) camp.states[tidx].owner = UsaFaction::SCAV_BADLANDS;
+                camp.lastOpPowerGained = 0; camp.lastOpTechScrapGained = 0;
+                camp.lastBattleTitle = "TERRITORY LOST  //  " + stName + " OVERRUN";
+                camp.lastBattleSubtitle = "DEFENSE DEFEAT: Sector control lost to hostile forces.";
+            }
+        }
+        else
+        {
+            if (won)
+            {
+                if (tidx >= 0 && tidx < static_cast<int>(camp.states.size())) camp.states[tidx].owner = UsaFaction::THE_PROJECT;
+                int pwr = 400, scrap = 25;
+                camp.power += pwr; camp.techScrap += scrap;
+                camp.lastOpPowerGained = pwr; camp.lastOpTechScrapGained = scrap;
+                camp.lastBattleTitle = "TERRITORY CONQUERED  //  " + stName + " ANNEXED";
+                camp.lastBattleSubtitle = "CONQUEST VICTORY: +" + std::to_string(pwr) + " PWR  |  +" + std::to_string(scrap) + " TECH SCRAP (TOTAL: " + std::to_string(camp.techScrap) + ")";
+            }
+            else
+            {
+                camp.lastOpPowerGained = 0; camp.lastOpTechScrapGained = 0;
+                camp.lastBattleTitle = "ASSAULT FAILED  //  " + stName + " REPELLED";
+                camp.lastBattleSubtitle = "CONQUEST DEFEAT: Invasion force repelled. Enemy retains sector control.";
+            }
+        }
+    }
+
+    camp.saveToPhysfs();
+    bUsaTacOpsMode = false;
+    bUsaSimulatorFromOverworld = false;
+    bUsaGeneralDesignMode = false;
+    usaOverworldDesignMode = UsaOverworldDesignMode::NONE;
+    gUsaShowTacOpsCompletionScreen = true;
+    leaveSimulatorArena();
+    return true;
+}
+
 bool usaLzSelectionPending = false;
 int usaLzBoxMinX = 10, usaLzBoxMaxX = 26, usaLzBoxMinY = 10, usaLzBoxMaxY = 26;
 
@@ -732,7 +849,7 @@ namespace
         for (DROID* d : apsDroidLists.at(0)) {
             if (!d || d->died || !d->selected) continue;
             const BODY_STATS* bs = d->getBodyStats();
-            if ((bs && bs->id == "Body14SUP") || std::strcmp(d->aName, "Command Avatar") == 0 || std::strcmp(d->aName, "Supreme Commander (Dragon HQ)") == 0) return d;
+            if ((bs && (bs->id == "Body14SUP" || bs->id == "Body10MBT" || bs->id == "Body11ABT")) || std::strcmp(d->aName, "Command Avatar") == 0 || std::strcmp(d->aName, "Supreme Commander (Dragon HQ)") == 0) return d;
         }
         return nullptr;
     }
@@ -761,6 +878,11 @@ namespace
                 : (cd > 0.0f ? ("STATUS: COOLDOWN - " + std::to_string(static_cast<int>(cd * 10.0f) / 10) + "." + std::to_string(static_cast<int>(cd * 10.0f) % 10) + "s")
                              : "STATUS: READY (30s DURATION / 45s CD)");
             iV_SetTextColour(act ? pal_RGBA(255, 90, 90, 255) : pal_RGBA(190, 230, 255, 255)); iV_DrawText(stLine.c_str(), panX + 10, panY + 38, font_small);
+            float repCd = usaGetHeroRepairCooldownSec(gameTime);
+            std::string repLine = (repCd > 0.0f) ? ("SELF-REPAIR: COOLDOWN " + std::to_string(static_cast<int>(repCd * 10.0f) / 10) + "." + std::to_string(static_cast<int>(repCd * 10.0f) % 10) + "s")
+                                                 : "SELF-REPAIR: READY (100 PWR | +40% HP | 20s CD)";
+            iV_SetTextColour((repCd > 0.0f) ? pal_RGBA(255, 165, 95, 255) : pal_RGBA(120, 245, 175, 255));
+            iV_DrawText(repLine.c_str(), panX + 10, panY + 100, font_small);
         } else if (gHeroHudTab == 2) {
             std::string topTxt = "GENERAL STATS (LVL " + std::to_string(gs.heroLevel) + ") | UNSPENT PTS: " + std::to_string(gs.statPoints);
             iV_SetTextColour(pal_RGBA(255, 220, 95, 255)); iV_DrawText(topTxt.c_str(), panX + 10, panY + 18, font_small);
@@ -797,14 +919,19 @@ namespace
     }    void usaRenderHeroGeneralSelectionHud() {
         if (psWScreen == nullptr || psWScreen->psForm == nullptr) return;
         DROID* hero = usaFindSelectedHeroGeneral();
-        if (hero == nullptr || (hero->sDisplay.screenX <= 0 && hero->sDisplay.screenY <= 0)) {
+        if (hero == nullptr) {
             if (widgGetFromID(psWScreen, ID_USA_HERO_DOCK) != nullptr) widgDelete(psWScreen, ID_USA_HERO_DOCK);
             if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) != nullptr) widgDelete(psWScreen, ID_USA_HERO_PANEL);
             return;
         }
-        int dockW = 168, dockH = 44;
-        int dockX = std::max(8, std::min<int>(static_cast<int>(screenWidth) - dockW - 8, hero->sDisplay.screenX + std::max(18, static_cast<int>(hero->sDisplay.screenR)) + 12));
-        int dockY = std::max(46, std::min<int>(static_cast<int>(screenHeight) - dockH - 8, hero->sDisplay.screenY - 22));
+        int dockW = 188, dockH = 44;
+        bool hasScreenPos = (hero->sDisplay.screenX > 0 || hero->sDisplay.screenY > 0);
+        int dockX = hasScreenPos
+            ? std::max(8, std::min<int>(static_cast<int>(screenWidth) - dockW - 8, hero->sDisplay.screenX + std::max(18, static_cast<int>(hero->sDisplay.screenR)) + 12))
+            : 12;
+        int dockY = hasScreenPos
+            ? std::max(46, std::min<int>(static_cast<int>(screenHeight) - dockH - 8, hero->sDisplay.screenY - 22))
+            : 54;
         if (widgGetFromID(psWScreen, ID_USA_HERO_DOCK) == nullptr) {
             W_FORMINIT df; df.formID = 0; df.id = ID_USA_HERO_DOCK; df.x = static_cast<SWORD>(dockX); df.y = static_cast<SWORD>(dockY); df.width = static_cast<UWORD>(dockW); df.height = static_cast<UWORD>(dockH);
             df.pDisplay = usaDrawHeroDockForm;
@@ -816,7 +943,7 @@ namespace
         } else if (WIDGET* wDock = widgGetFromID(psWScreen, ID_USA_HERO_DOCK)) { wDock->move(dockX, dockY); }
         if (gHeroHudTab == 0) { if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) != nullptr) widgDelete(psWScreen, ID_USA_HERO_PANEL); return; }
         static int builtTab = 0;
-        int panW = (gHeroHudTab == 1) ? 286 : 340, panH = (gHeroHudTab == 1) ? 94 : 212;
+        int panW = (gHeroHudTab == 1) ? 310 : 340, panH = (gHeroHudTab == 1) ? 154 : 212;
         int panX = std::max(8, std::min<int>(static_cast<int>(screenWidth) - panW - 8, dockX));
         int panY = (dockY + dockH + panH + 8 <= static_cast<int>(screenHeight)) ? (dockY + dockH + 4) : std::max(46, dockY - panH - 4);
         if (widgGetFromID(psWScreen, ID_USA_HERO_PANEL) == nullptr || builtTab != gHeroHudTab) {
@@ -828,13 +955,27 @@ namespace
             if (gHeroHudTab == 1) {
                 W_BUTINIT sb; sb.formID = ID_USA_HERO_PANEL; sb.id = ID_USA_HERO_SKILL_SALVO; sb.x = 10; sb.y = 54; sb.width = panW - 20; sb.height = 28; sb.pText = "ACTIVATE: RAPID FIRE SALVO";
                 if (W_BUTTON* btn = widgAddButton(psWScreen, &sb)) btn->addOnClickHandler([](W_BUTTON&) { usaActivateHeroSalvo(gameTime); });
+
+                W_BUTINIT rb; rb.formID = ID_USA_HERO_PANEL; rb.id = ID_USA_HERO_SKILL_SALVO + 1; rb.x = 10; rb.y = 114; rb.width = panW - 20; rb.height = 28; rb.pText = "SELF-REPAIR (100 PWR | 20s CD)";
+                if (W_BUTTON* btn = widgAddButton(psWScreen, &rb)) btn->addOnClickHandler([](W_BUTTON&) {
+                    DROID* h = usaFindSelectedHeroGeneral();
+                    if (!h || h->died) return;
+                    if (usaGetHeroRepairCooldownSec(gameTime) > 0.0f) { addConsoleMessage("Self-Repair is still on cooldown!", DEFAULT_JUSTIFY, SYSTEM_MESSAGE); return; }
+                    if (getPower(0) < 100) { addConsoleMessage("Insufficient Power! Self-Repair requires 100 PWR.", DEFAULT_JUSTIFY, SYSTEM_MESSAGE); return; }
+                    if (h->body >= h->originalBody) { addConsoleMessage("Command Avatar hull already at 100% integrity.", DEFAULT_JUSTIFY, SYSTEM_MESSAGE); return; }
+                    usePower(0, 100);
+                    UDWORD heal = std::max<UDWORD>(150, (h->originalBody * 40) / 100);
+                    h->body = std::min(h->originalBody, h->body + heal);
+                    usaTriggerHeroRepairCooldown(gameTime);
+                    addConsoleMessage("Command Avatar Self-Repair engaged (+40% Hull | -100 PWR).", DEFAULT_JUSTIFY, SYSTEM_MESSAGE);
+                });
             } else if (gHeroHudTab == 2) {
                 for (int s = 0; s < 6; ++s) {
                     W_BUTINIT pb; pb.formID = ID_USA_HERO_PANEL; pb.id = ID_USA_HERO_STAT_BASE + s; pb.x = panW - 34; pb.y = 28 + s * 28; pb.width = 24; pb.height = 22; pb.pText = "+";
                     if (W_BUTTON* btn = widgAddButton(psWScreen, &pb)) btn->addOnClickHandler([s](W_BUTTON&) {
                         UsaGeneralState& st = getUsaCampaignState().general; if (st.statPoints <= 0) return; st.statPoints--;
                         if (s == 0) st.ptsHp++; else if (s == 1) st.ptsArmor++; else if (s == 2) st.ptsDamage++; else if (s == 3) st.ptsRange++; else if (s == 4) st.ptsRof++; else if (s == 5) st.ptsSpeed++;
-                        if (!bUsaSimulatorMode) getUsaCampaignState().saveToPhysfs();
+                        getUsaCampaignState().saveToPhysfs();
                     });
                 }
             }
@@ -843,13 +984,129 @@ namespace
 }
 void updateUsaInGameHud()
 {
-    std::string lootToast = usaGetLastLootToast(static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));
-    if (!lootToast.empty()) {
-        int tw = 560, tx = (static_cast<int>(screenWidth) - tw) / 2, ty = 52;
-        pie_UniTransBoxFill(tx, ty, tx + tw, ty + 30, pal_RGBA(18, 12, 34, 235));
-        iV_Box(tx, ty, tx + tw, ty + 30, pal_RGBA(255, 195, 65, 255));
-        iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
-        iV_DrawText(lootToast.c_str(), static_cast<float>(tx + 14), static_cast<float>(ty + 20), font_regular);
+    if (bUsaSessionActive && psWScreen != nullptr) {
+        usaRenderHeroGeneralSelectionHud();
+        bool hasTruckSel = false;
+        for (DROID* d : apsDroidLists.at(0)) { if (d && !d->died && d->selected && d->droidType == DROID_CONSTRUCT) { hasTruckSel = true; break; } }
+        static bool customBuildDrawerOpen = false;
+        static std::string pendingCustomStructId = "";
+        STRUCTURE* selHabTower = nullptr;
+        for (STRUCTURE* psSt : apsStructLists.at(0)) {
+            if (psSt && !psSt->died && psSt->selected && psSt->pStructureType && psSt->pStructureType->id == WzString::fromUtf8("A0HabTower")) { selHabTower = psSt; break; }
+        }
+        if (selHabTower != nullptr && selHabTower->status == SS_BUILT) {
+            int mx = mouseX(), my = mouseY();
+            int ux = 168, uy = static_cast<int>(screenHeight) - 44, uw = 236, uh = 36;
+            bool isMk2 = (selHabTower->capacity >= 1);
+            bool uHov = (!isMk2 && mx >= ux && mx <= ux + uw && my >= uy && my <= uy + uh);
+            pie_UniTransBoxFill(ux, uy, ux + uw, uy + uh, isMk2 ? pal_RGBA(24, 34, 28, 250) : (uHov ? pal_RGBA(44, 50, 60, 252) : pal_RGBA(28, 30, 34, 250)));
+            iV_Box(ux, uy, ux + uw, uy + uh, isMk2 ? pal_RGBA(95, 225, 135, 255) : pal_RGBA(120, 195, 255, 255));
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(isMk2 ? "HAB COMPLEX: STAGE 2 ACTIVE" : "UPGRADE HAB UNIT (STAGE 2)", static_cast<float>(ux + 12), static_cast<float>(uy + 23), font_regular);
+            if (uHov && mousePressed(MOUSE_LMB)) { selHabTower->capacity = 1; selHabTower->body = std::max(selHabTower->body, selHabTower->structureBody() * 2); }
+        }
+        if (hasTruckSel) {
+            // Vanilla-style upgrade: select trucks and click on an existing built Hab Unit Tower to upgrade it to Stage 2
+            if (pendingCustomStructId.empty() && mousePressed(MOUSE_LMB) && mouseY() > 48 && mouseY() < static_cast<int>(screenHeight) - 110) {
+                int clickTx = map_coord(mousePos.x), clickTy = map_coord(mousePos.y);
+                for (STRUCTURE* psSt : apsStructLists.at(0)) {
+                    if (psSt && !psSt->died && psSt->status == SS_BUILT && psSt->capacity < 1 &&
+                        psSt->pStructureType && psSt->pStructureType->id == WzString::fromUtf8("A0HabTower")) {
+                        int stx = map_coord(psSt->pos.x), sty = map_coord(psSt->pos.y);
+                        if (std::abs(clickTx - stx) <= 3 && std::abs(clickTy - sty) <= 3) {
+                            psSt->capacity = 1;
+                            if (psSt->pStructureType->pIMD.size() > 1 && psSt->pStructureType->pIMD[1] != nullptr) {
+                                psSt->sDisplay.imd = psSt->pStructureType->pIMD[1];
+                            }
+                            psSt->status = SS_BEING_BUILT; psSt->currentBuildPts = std::max<UDWORD>(1u, psSt->pStructureType->buildPoints / 2u);
+                            for (DROID* d : apsDroidLists.at(0)) {
+                                if (d && !d->died && d->selected && d->droidType == DROID_CONSTRUCT) {
+                                    orderDroidObj(d, DORDER_HELPBUILD, psSt, ModeImmediate);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            int mx = mouseX(), my = mouseY();
+            // Compact Blue Star + Hammer icon button docked beside the bottom-left reticule HUD
+            int ix = 168, iy = static_cast<int>(screenHeight) - 44, iw = 38, ih = 36;
+            bool iconHov = (mx >= ix && mx <= ix + iw && my >= iy && my <= iy + ih);
+            pie_UniTransBoxFill(ix, iy, ix + iw, iy + ih, customBuildDrawerOpen ? pal_RGBA(44, 48, 56, 252) : (iconHov ? pal_RGBA(38, 42, 48, 250) : pal_RGBA(26, 28, 32, 248)));
+            iV_Box(ix, iy, ix + iw, iy + ih, customBuildDrawerOpen ? pal_RGBA(120, 195, 255, 255) : pal_RGBA(95, 102, 114, 245));
+
+            // Draw Blue 5-Point Star Emblem
+            int cx = ix + 19, cy = iy + 18;
+            PIELIGHT starBlue = pal_RGBA(55, 165, 255, 255);
+            PIELIGHT starHi   = pal_RGBA(140, 220, 255, 255);
+            iV_Line(cx, cy - 12, cx + 4, cy - 4, starBlue); iV_Line(cx + 4, cy - 4, cx + 12, cy - 3, starBlue);
+            iV_Line(cx + 12, cy - 3, cx + 6, cy + 3, starBlue); iV_Line(cx + 6, cy + 3, cx + 8, cy + 11, starBlue);
+            iV_Line(cx + 8, cy + 11, cx, cy + 6, starBlue); iV_Line(cx, cy + 6, cx - 8, cy + 11, starBlue);
+            iV_Line(cx - 8, cy + 11, cx - 6, cy + 3, starBlue); iV_Line(cx - 6, cy + 3, cx - 12, cy - 3, starBlue);
+            iV_Line(cx - 12, cy - 3, cx - 4, cy - 4, starBlue); iV_Line(cx - 4, cy - 4, cx, cy - 12, starBlue);
+            pie_UniTransBoxFill(cx - 4, cy - 4, cx + 5, cy + 5, starBlue);
+            iV_Line(cx - 2, cy - 8, cx + 2, cy - 8, starHi);
+
+            // Draw Steel Hammer Overlay on top of the Blue Star
+            PIELIGHT hamHandle = pal_RGBA(210, 175, 115, 255);
+            PIELIGHT hamHead   = pal_RGBA(225, 232, 242, 255);
+            iV_Line(cx - 6, cy + 8, cx + 5, cy - 3, hamHandle);
+            iV_Line(cx - 5, cy + 9, cx + 6, cy - 2, hamHandle);
+            pie_UniTransBoxFill(cx + 1, cy - 7, cx + 9, cy - 2, hamHead);
+            iV_Box(cx + 1, cy - 7, cx + 9, cy - 2, pal_RGBA(40, 44, 52, 255));
+
+            if (iconHov && mousePressed(MOUSE_LMB)) {
+                customBuildDrawerOpen = !customBuildDrawerOpen;
+                if (!customBuildDrawerOpen) pendingCustomStructId.clear();
+            }
+
+            if (customBuildDrawerOpen) {
+                // Opaque Dark Grey Custom Build Drawer docked directly above the icon
+                int pw = 236, ph = 96, px = ix, py = iy - ph - 6;
+                pie_UniTransBoxFill(px, py, px + pw, py + ph, pal_RGBA(28, 30, 34, 252));
+                iV_Box(px, py, px + pw, py + ph, pal_RGBA(92, 98, 108, 255));
+                iV_SetTextColour(pal_RGBA(205, 212, 222, 255));
+                iV_DrawText("CUSTOM STRUCTURES", static_cast<float>(px + 10), static_cast<float>(py + 18), font_regular);
+
+                struct CItem { const char* id; const char* lbl; int by; };
+                CItem items[2] = { { "A0HabTower", "HAB UNIT TOWER (3x2)", py + 26 }, { "A0RoadTile", "ASPHALT ROAD (1x1)", py + 60 } };
+                for (int i = 0; i < 2; ++i) {
+                    bool sel = (pendingCustomStructId == items[i].id);
+                    bool hov = (mx >= px + 8 && mx <= px + pw - 8 && my >= items[i].by && my <= items[i].by + 28);
+                    pie_UniTransBoxFill(px + 8, items[i].by, px + pw - 8, items[i].by + 28, sel ? pal_RGBA(64, 70, 80, 255) : (hov ? pal_RGBA(50, 54, 62, 255) : pal_RGBA(38, 41, 47, 255)));
+                    iV_Box(px + 8, items[i].by, px + pw - 8, items[i].by + 28, sel ? pal_RGBA(120, 195, 255, 255) : pal_RGBA(80, 86, 96, 255));
+                    iV_SetTextColour(WZCOL_WHITE);
+                    iV_DrawText(items[i].lbl, static_cast<float>(px + 16), static_cast<float>(items[i].by + 19), font_regular);
+                    if (hov && mousePressed(MOUSE_LMB)) {
+                        pendingCustomStructId = (pendingCustomStructId == items[i].id) ? "" : items[i].id;
+                        for (int sIdx = 0; sIdx < static_cast<int>(numStructureStats); ++sIdx) {
+                            if (asStructureStats[sIdx].id == WzString::fromUtf8(items[i].id)) {
+                                if (apStructTypeLists[0]) apStructTypeLists[0][sIdx] = AVAILABLE;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            bool overUi = iconHov || (customBuildDrawerOpen && mx >= ix && mx <= ix + 236 && my >= iy - 102 && my <= iy);
+            if (!pendingCustomStructId.empty() && !overUi && mousePressed(MOUSE_LMB) && my > 48) {
+                int sIdx = -1;
+                for (int i = 0; i < static_cast<int>(numStructureStats); ++i) { if (asStructureStats[i].id == WzString::fromUtf8(pendingCustomStructId)) { sIdx = i; break; } }
+                if (sIdx >= 0) {
+                    int tx = std::clamp(map_coord(mousePos.x), 4, mapWidth - 5);
+                    int ty = std::clamp(map_coord(mousePos.y), 4, mapHeight - 5);
+                    for (DROID* d : apsDroidLists.at(0)) {
+                        if (d && !d->died && d->selected && d->droidType == DROID_CONSTRUCT) {
+                            orderDroidStatsLocDir(d, DORDER_BUILD, &asStructureStats[sIdx], world_coord(tx) + TILE_UNITS / 2, world_coord(ty) + TILE_UNITS / 2, 0, ModeQueue);
+                        }
+                    }
+                    if (!keyDown(KEY_LSHIFT) && !keyDown(KEY_RSHIFT)) pendingCustomStructId.clear();
+                }
+            }
+            if (mousePressed(MOUSE_RMB)) { pendingCustomStructId.clear(); customBuildDrawerOpen = false; }
+        } else { pendingCustomStructId.clear(); customBuildDrawerOpen = false; }
     }
     if (!bUsaSimulatorMode && PHYSFS_exists("tests/usa_sim.flag")) { bUsaSimulatorMode = true; }
     if (bUsaSimulatorMode && psWScreen != nullptr)
@@ -869,7 +1126,7 @@ void updateUsaInGameHud()
         if (!inGameHudAttached && psWScreen->psForm != nullptr)
         {
             inGameHudAttached = true;
-            int barW = 760, barH = 34, barX = std::max(10, (static_cast<int>(screenWidth) - barW) / 2);
+            int barW = 900, barH = 34, barX = std::max(10, (static_cast<int>(screenWidth) - barW) / 2);
             W_FORMINIT sForm; sForm.formID = 0; sForm.id = ID_USA_SIM_BAR;
             sForm.x = static_cast<SWORD>(barX); sForm.y = 8; sForm.width = static_cast<UWORD>(barW); sForm.height = static_cast<UWORD>(barH);
             widgAddForm(psWScreen, &sForm);
@@ -884,14 +1141,41 @@ void updateUsaInGameHud()
             };
             addSimBtn(ID_USA_SIM_SCAV8,   6,   180, "SPAWN SCAV SQUAD (8)", []() { spawnSimScavBatch(false); });
             addSimBtn(ID_USA_SIM_SCAV24,  192, 184, "SPAWN SCAV HORDE (24)", []() { spawnSimScavBatch(true); });
-            addSimBtn(ID_USA_SIM_KILLALL, 382, 178, "KILL ALL ENEMIES", []() { killAllSimEnemies(); });
-            addSimBtn(ID_USA_SIM_LEAVE,   566, 188, "LEAVE SIMULATION", []() { leaveSimulatorArena(); });
+            addSimBtn(ID_USA_SIM_TRUCK,   382, 134, "SPAWN TRUCK", []() { spawnSimTruck(); });
+            addSimBtn(ID_USA_SIM_KILLALL, 522, 178, "KILL ALL ENEMIES", []() { killAllSimEnemies(); });
+            addSimBtn(ID_USA_SIM_LEAVE,   706, 188, "LEAVE SIMULATION", []() { leaveSimulatorArena(); });
         }
         return;
     }
+    if (bUsaTacOpsMode && psWScreen != nullptr && psWScreen->psForm != nullptr)
+    {
+        static bool tacHudAttached = false;
+        if (gameTime < 50) tacHudAttached = false;
+        if (!tacHudAttached)
+        {
+            tacHudAttached = true;
+            W_BUTINIT eb; eb.formID = 0; eb.id = 91599;
+            eb.x = static_cast<SWORD>(std::max(10, static_cast<int>(screenWidth) - 230)); eb.y = 10; eb.width = 215; eb.height = 30;
+            eb.pText = "EXTRACT TO WORLD MAP";
+            if (W_BUTTON* btn = widgAddButton(psWScreen, &eb)) {
+                btn->addOnClickHandler([](W_BUTTON&) {
+                    bUsaTacOpsMode = false;
+                    extern bool bUsaSimulatorFromOverworld; bUsaSimulatorFromOverworld = false;
+                    bUsaGeneralDesignMode = false;
+                    usaOverworldDesignMode = UsaOverworldDesignMode::NONE;
+                    getUsaCampaignState().saveToPhysfs();
+                    leaveSimulatorArena();
+                });
+            }
+        }
+    }
     if (!bUsaSessionActive || psWScreen == nullptr) return;
+    alliances[0][1] = ALLIANCE_BROKEN; alliances[1][0] = ALLIANCE_BROKEN;
+    revealAll(1);
+    for (DROID* d0 : apsDroidLists.at(0)) { if (d0 && !d0->died) d0->visible[1] = UBYTE_MAX; }
+    for (STRUCTURE* s0 : apsStructLists.at(0)) { if (s0 && !s0->died) s0->visible[1] = UBYTE_MAX; }
 
-    UsaCampaignState& campState = getUsaCampaignState(); if (bUsaSimulatorMode || campState.activeSessionIsBaseMode) { usaLzSelectionPending = false; usaScavAwarenessSeconds = 0; }
+    UsaCampaignState& campState = getUsaCampaignState(); if (bUsaSimulatorMode || bUsaTacOpsMode || campState.activeSessionIsBaseMode) { usaLzSelectionPending = false; usaScavAwarenessSeconds = 0; }
     static bool dropshipUnloaded = false, dropshipDeparted = false;
     static int landedTicks = 0;
     static UDWORD lastShipTick = 0;
@@ -905,7 +1189,7 @@ void updateUsaInGameHud()
             if (s && !s->died && s->pStructureType->type != REF_WALL && s->pStructureType->type != REF_WALLCORNER)
                 initialScavCoreStructs.emplace_back(s->pStructureType->id.toUtf8(), map_coord(s->pos.x), map_coord(s->pos.y));
         combatTimerStarted = true; godMode = true; revealAll(0); setRevealStatus(true); radarPermitted = true; preProcessVisibility();
-        if (!bUsaSimulatorMode && !campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense)
+        if (!bUsaSimulatorMode && !bUsaTacOpsMode && !campState.activeSessionIsBaseMode && !campState.activeSessionIsDefense)
         {
             // Find best safe LZ near empty resource features and >= 26 tiles from enemy structures
             int bestX = usaBeachheadLzX, bestY = usaBeachheadLzY, bestScore = -999999;
@@ -934,10 +1218,10 @@ void updateUsaInGameHud()
             
             playerPos.p.x = world_coord(bestX); playerPos.p.z = world_coord(bestY);
         }
-        else { usaLzSelectionPending = false; }
+        else { usaLzSelectionPending = false; } if (bUsaTacOpsMode) usaLzSelectionPending = false;
     }
 
-    if (!bUsaSimulatorMode && !campState.activeSessionIsDefense && !dropshipDeparted)
+    if (!bUsaSimulatorMode && !bUsaTacOpsMode && !campState.activeSessionIsDefense && !dropshipDeparted)
     {
         DROID* ship = nullptr;
         for (DROID* d : apsDroidLists.at(0))
@@ -1064,6 +1348,174 @@ void updateUsaInGameHud()
     lastAiTick = gameTime;
 
     detonateOrphanedScavWalls();
+
+    if (bUsaTacOpsMode)
+    {
+        usaLzSelectionPending = false;
+        if (gameTime < 400) {
+            for (int p = 0; p < 2; ++p) {
+                std::vector<STRUCTURE*> techRm;
+                for (STRUCTURE* s : apsStructLists.at(p)) {
+                    if (!s || s->died) continue;
+                    std::string sid = s->pStructureType->id.toUtf8();
+                    if (p == 0 || sid == "A0CommandCentre" || sid == "A0LightFactory" || sid == "A0PowerGenerator" || sid == "A0ResearchFacility" || sid == "A0CyborgFactory")
+                        techRm.push_back(s);
+                }
+                for (STRUCTURE* s : techRm) removeStruct(s, true);
+                std::vector<DROID*> truckRm;
+                for (DROID* d : apsDroidLists.at(p)) {
+                    if (d && !d->died && d->droidType == DROID_CONSTRUCT) truckRm.push_back(d);
+                }
+                for (DROID* d : truckRm) vanishDroid(d);
+            }
+        }
+        static UDWORD lastTacOpsProdTick = 0;
+        static bool tacOpsCleared = false;
+        static bool tacOpsTransportLanded = false;
+        static int extX = 32, extY = 12;
+        if (gameTime < 100) { lastTacOpsProdTick = 0; tacOpsCleared = false; tacOpsTransportLanded = false; }
+
+        STRUCTURE* activeFactory = nullptr;
+        int remainingCoreStructs = 0;
+        for (STRUCTURE* s : apsStructLists.at(1))
+        {
+            if (!s || s->died) continue;
+            std::string sid = s->pStructureType->id.toUtf8();
+            bool isWall = (s->pStructureType->type == REF_WALL || s->pStructureType->type == REF_WALLCORNER || sid.find("Wall") != std::string::npos);
+            if (!isWall)
+            {
+                remainingCoreStructs++;
+                if (s->pStructureType->type == REF_FACTORY || sid.find("Factory") != std::string::npos || sid.find("BaBa") != std::string::npos && s->capacity > 0) activeFactory = s;
+            }
+        }
+        int remainingScavUnits = 0;
+        for (DROID* d : apsDroidLists.at(1)) if (d && !d->died) remainingScavUnits++;
+
+        // Crude Matter-Printing Factories: rapidly print 6-unit clone blocks every 5s, stage at factory, then attack in 18-unit mob clusters
+        if (activeFactory && remainingScavUnits < 60 && (gameTime - lastTacOpsProdTick >= GAME_TICKS_PER_SEC * 5))
+        {
+            lastTacOpsProdTick = gameTime;
+            int fx = map_coord(activeFactory->pos.x), fy = map_coord(activeFactory->pos.y);
+            bool foundTile = false;
+            for (int r = 2; r <= 7 && !foundTile; ++r) {
+                for (int dy = -r; dy <= r && !foundTile; ++dy) {
+                    for (int dx = -r; dx <= r && !foundTile; ++dx) {
+                        int tx = std::clamp(fx + dx, 3, mapWidth - 4), ty = std::clamp(fy + dy, 3, mapHeight - 4);
+                        if (!TileHasStructure(mapTile(tx, ty)) && !fpathBlockingTile(tx, ty, PROPULSION_TYPE_WHEELED)) {
+                            fx = tx; fy = ty; foundTile = true;
+                        }
+                    }
+                }
+            }
+            const char* bIds[3] = { "B4body-sml-trike01", "B3body-sml-buggy01", "B2crJeep" };
+            const char* wIds[3] = { "BaBaMG", "BaBaCannon", "BaBaRocket" };
+            for (int m = 0; m < 6; ++m) {
+                int pick = ((gameTime / GAME_TICKS_PER_SEC) + m) % 3;
+                int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(bIds[pick]));
+                int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("BaBaProp"));
+                int wIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8(wIds[pick]));
+                if (bIdx >= 0 && pIdx >= 0 && wIdx >= 0) {
+                    auto tmpl = std::make_unique<DROID_TEMPLATE>();
+                    tmpl->name = WzString::fromUtf8("Scav Matter-Clone");
+                    tmpl->id = WzString::fromUtf8("TacOpsScav_" + std::to_string(gameTime) + "_" + std::to_string(m));
+                    for (int k = 0; k < DROID_MAXCOMP; ++k) tmpl->asParts[k] = 0;
+                    tmpl->asParts[COMP_BODY] = bIdx; tmpl->asParts[COMP_PROPULSION] = pIdx; *(tmpl->asWeaps) = wIdx;
+                    tmpl->numWeaps = 1; tmpl->droidType = DROID_WEAPON;
+                    if (DROID_TEMPLATE* pt = addTemplate(1, std::move(tmpl))) {
+                        int sx = std::clamp(fx + (m % 3) - 1, 2, mapWidth - 3);
+                        int sy = std::clamp(fy + (m / 3), 2, mapHeight - 3);
+                        if (DROID* d = reallyBuildDroid(pt, Position(world_coord(sx) + TILE_UNITS / 2, world_coord(sy) + TILE_UNITS / 2, 0), 1, false)) {
+                            addDroid(d, apsDroidLists);
+                            orderDroid(d, DORDER_HOLD, ModeImmediate);
+                        }
+                    }
+                }
+            }
+        }
+
+        DROID* avatar = nullptr;
+        for (DROID* d : apsDroidLists.at(0)) {
+            if (d && !d->died && d->droidType != DROID_TRANSPORTER && d->droidType != DROID_SUPERTRANSPORTER) { avatar = d; break; }
+        }
+        if (!avatar && !tacOpsCleared && gameTime > 120)
+        {
+            tacOpsCleared = true;
+            usaHandleCustomBattleEnd(false);
+            return;
+        }
+        if (avatar) {
+            int stagedCount = 0;
+            bool stagedEngaged = false;
+            for (DROID* d : apsDroidLists.at(1)) {
+                if (!d || d->died || d->droidType == DROID_CONSTRUCT) continue;
+                if (d->order.type != DORDER_ATTACK) {
+                    stagedCount++;
+                    if (d->body < d->originalBody || iHypot((d->pos - avatar->pos).xy()) <= TILE_UNITS * 22) stagedEngaged = true;
+                }
+            }
+            if (stagedCount >= 18 || stagedEngaged) {
+                for (DROID* d : apsDroidLists.at(1)) {
+                    if (d && !d->died && d->droidType != DROID_CONSTRUCT && d->order.type != DORDER_ATTACK) {
+                        orderDroidObj(d, DORDER_ATTACK, avatar, ModeImmediate);
+                    }
+                }
+            }
+            for (STRUCTURE* s : apsStructLists.at(1)) {
+                if (!s || s->died || s->numWeaps == 0 || s->asWeaps[0].nStat == 0) continue;
+                WEAPON_STATS* ws = &asWeaponStats[s->asWeaps[0].nStat];
+                int rng = proj_GetLongRange(*ws, 1);
+                if (iHypot((s->pos - avatar->pos).xy()) <= rng) {
+                    setStructureTarget(s, avatar, 0, ORIGIN_VISUAL);
+                    combFire(&s->asWeaps[0], s, avatar, 0);
+                }
+            }
+        }
+
+        if (remainingCoreStructs == 0 && remainingScavUnits == 0 && !tacOpsCleared && gameTime > 120)
+        {
+            tacOpsCleared = true;
+            usaHandleCustomBattleEnd(true);
+            return;
+        }
+        if (false)
+        {
+            extX = mapWidth / 2; extY = 12;
+            for (int r = 0; r < 14; ++r) {
+                if (!fpathBlockingTile(extX, extY + r, PROPULSION_TYPE_WHEELED) && !TileHasStructure(mapTile(extX, extY + r))) { extY += r; break; }
+            }
+            int tIdx = getCompFromID(COMP_BODY, WzString::fromUtf8("TransporterBody"));
+            int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("V-Tol"));
+            if (tIdx >= 0 && pIdx >= 0) {
+                auto tt = std::make_unique<DROID_TEMPLATE>();
+                tt->name = WzString::fromUtf8("Extraction Transport");
+                tt->id = WzString::fromUtf8("TacOpsExtract_" + std::to_string(gameTime));
+                for (int k = 0; k < DROID_MAXCOMP; ++k) tt->asParts[k] = 0;
+                tt->asParts[COMP_BODY] = tIdx; tt->asParts[COMP_PROPULSION] = pIdx;
+                tt->numWeaps = 0; tt->droidType = DROID_TRANSPORTER;
+                if (DROID_TEMPLATE* pt = addTemplate(0, std::move(tt))) {
+                    if (DROID* ship = reallyBuildDroid(pt, Position(world_coord(extX) + TILE_UNITS / 2, world_coord(extY) + TILE_UNITS / 2, 0), 0, false)) {
+                        addDroid(ship, apsDroidLists);
+                        tacOpsTransportLanded = true;
+                    }
+                }
+            }
+            addConsoleMessage("AREA CLEAR! Extraction Transport has landed at the NORTH end of the corridor — board it to extract!", DEFAULT_JUSTIFY, SYSTEM_MESSAGE);
+        }
+
+        // Check if Command Avatar boarded the Extraction Transport
+        if (tacOpsTransportLanded && avatar)
+        {
+            if (iHypot((avatar->pos - Position(world_coord(extX) + TILE_UNITS / 2, world_coord(extY) + TILE_UNITS / 2, 0)).xy()) <= TILE_UNITS * 4)
+            {
+                tacOpsTransportLanded = false;
+                bUsaTacOpsMode = false;
+                extern bool gUsaShowTacOpsCompletionScreen;
+                gUsaShowTacOpsCompletionScreen = true;
+                leaveSimulatorArena();
+            }
+        }
+        return;
+    }
 
     bool isScav = ((campState.activeTargetIndex >= 0 && isUsaScavFaction(campState.states[campState.activeTargetIndex].owner)) ||
                    loadBriefingJson().factionName.find("Scav") != std::string::npos);

@@ -1,4 +1,4 @@
-extern bool bUsaStripVanillaLobby;
+﻿extern bool bUsaStripVanillaLobby;
 extern bool bUsaSessionActive;
 /*
 	This file is part of Warzone 2100.
@@ -388,6 +388,12 @@ void closeLoadingScreen()
 
 bool displayGameOver(bool bDidit, bool showBackDrop)
 {
+        extern bool bUsaSessionActive;
+        extern bool usaHandleCustomBattleEnd(bool won);
+        if (bUsaSessionActive && usaHandleCustomBattleEnd(bDidit))
+        {
+                return true;
+        }
 	bool isFirstCallForThisGame = !testPlayerHasLost() && !testPlayerHasWon();
 	if (bMultiPlayer)
 	{

@@ -263,6 +263,10 @@ bool UsaCampaignState::saveToPhysfs() const
         std::replace(safeName.begin(), safeName.end(), ' ', '_');
         out << "BLUEPRINT " << safeName << " " << bp.bodyId << " " << bp.propId << " " << bp.weaponId << " " << bp.unitCost << " " << bp.count << "\n";
     }
+    out << "TECH_SCRAP " << techScrap << "\n";
+    out << "HERO_PROGRESSION " << general.heroLevel << " " << general.heroXp << " " << general.statPoints << " "
+        << general.ptsHp << " " << general.ptsArmor << " " << general.ptsDamage << " "
+        << general.ptsRange << " " << general.ptsRof << " " << general.ptsSpeed << "\n";
     out << "AVATAR_EQUIP " << general.equippedSlotUid[0] << " " << general.equippedSlotUid[1] << " " << general.equippedSlotUid[2] << " " << general.nextItemUid << "\n";
     for (const auto& it : general.weaponInventory)
     {
@@ -310,6 +314,14 @@ bool UsaCampaignState::loadFromPhysfs()
             std::string b, p, w1, w2; in >> b >> p >> w1 >> w2;
             general.bodyId = (b == "NONE") ? "" : b; general.propId = (p == "NONE") ? "" : p;
             general.weapon1Id = (w1 == "NONE") ? "" : w1; general.weapon2Id = (w2 == "NONE") ? "" : w2;
+        }
+        else if (tag == "TECH_SCRAP") { in >> techScrap; }
+        else if (tag == "HERO_PROGRESSION")
+        {
+            in >> general.heroLevel >> general.heroXp >> general.statPoints
+               >> general.ptsHp >> general.ptsArmor >> general.ptsDamage
+               >> general.ptsRange >> general.ptsRof >> general.ptsSpeed;
+            general.heroLevel = std::max(1, std::min(100, general.heroLevel));
         }
         else if (tag == "AVATAR_EQUIP")
         {
@@ -370,16 +382,21 @@ void usaAwardHeroKillXp(int victimMaxHp, bool isStructure) {
     if (g.heroLevel >= 100) { g.heroLevel = 100; g.heroXp = 0; return; }
     int xpGain = std::max(10, std::min(45, 10 + std::max(0, victimMaxHp) / 45 + (isStructure ? 8 : 0)));
     g.heroXp += xpGain;
-    while (g.heroLevel < 100) { int req = usaGetHeroXpForNextLevel(g.heroLevel); if (g.heroXp < req) break; g.heroXp -= req; g.heroLevel++; g.statPoints += 2; }
+    bool leveled = false; while (g.heroLevel < 100) { int req = usaGetHeroXpForNextLevel(g.heroLevel); if (g.heroXp < req) break; g.heroXp -= req; g.heroLevel++; g.statPoints += 2; leveled = true; } if (leveled) getUsaCampaignState().saveToPhysfs();
     if (g.heroLevel >= 100) { g.heroLevel = 100; g.heroXp = 0; }
 }
 bool usaIsHeroSalvoActive(uint32_t nowMs) { return gHeroSalvoEndMs > nowMs && (gHeroSalvoEndMs - nowMs) <= 30000u; }
 float usaGetHeroSalvoRemainingSec(uint32_t nowMs) { return usaIsHeroSalvoActive(nowMs) ? static_cast<float>(gHeroSalvoEndMs - nowMs) / 1000.0f : 0.0f; }
 float usaGetHeroSalvoCooldownSec(uint32_t nowMs) { return (gHeroSalvoCooldownEndMs > nowMs && (gHeroSalvoCooldownEndMs - nowMs) <= 60000u) ? static_cast<float>(gHeroSalvoCooldownEndMs - nowMs) / 1000.0f : 0.0f; }
 void usaActivateHeroSalvo(uint32_t nowMs) { if (usaGetHeroSalvoCooldownSec(nowMs) <= 0.0f) { gHeroSalvoEndMs = nowMs + 30000u; gHeroSalvoCooldownEndMs = nowMs + 45000u; } }
+namespace { uint32_t gHeroRepairCooldownEndMs = 0; }
+float usaGetHeroRepairCooldownSec(uint32_t nowMs) { return (gHeroRepairCooldownEndMs > nowMs && (gHeroRepairCooldownEndMs - nowMs) <= 30000u) ? static_cast<float>(gHeroRepairCooldownEndMs - nowMs) / 1000.0f : 0.0f; }
+void usaTriggerHeroRepairCooldown(uint32_t nowMs) { gHeroRepairCooldownEndMs = nowMs + 20000u; }
 
 bool bUsaTacOpsMode = false;
-namespace { std::string gLastLootToast; uint32_t gLastLootToastEndMs = 0; uint32_t gLootRngState = 0x9E3779B9u; uint32_t nextLootRand() { gLootRngState ^= gLootRngState << 13; gLootRngState ^= gLootRngState >> 17; gLootRngState ^= gLootRngState << 5; return gLootRngState; } }
+int usaTacOpsTier = 1;
+
+namespace { std::string gLastLootToast; std::vector<AvatarWeaponItem> gTacOpsSessionDrops; uint32_t gLastLootToastEndMs = 0; uint32_t gLootRngState = 0x9E3779B9u; uint32_t nextLootRand() { gLootRngState ^= gLootRngState << 13; gLootRngState ^= gLootRngState >> 17; gLootRngState ^= gLootRngState << 5; return gLootRngState; } }
 
 const char* usaGetRarityName(AvatarWeaponRarity r) {
     switch (r) { case AvatarWeaponRarity::UNCOMMON: return "UNCOMMON"; case AvatarWeaponRarity::RARE: return "RARE"; case AvatarWeaponRarity::EPIC: return "EPIC"; case AvatarWeaponRarity::LEGENDARY: return "LEGENDARY"; default: return "COMMON"; }
@@ -406,12 +423,13 @@ AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure) {
         { "Flame1Mk1", "Flamer", 5 }, { "Flame2", "Inferno", 5 }, { "Mortar1Mk1", "Mortar", 5 }, { "Mortar2Mk1", "Bombard", 5 }
     };
     const auto& pick = kPool[nextLootRand() % (sizeof(kPool) / sizeof(kPool[0]))];
-    int roll = static_cast<int>(nextLootRand() % 1000) + std::min(180, victimMaxHp / 15 + (isStructure ? 40 : 0));
+    // Ever-decreasing rarity percentages: Common 48%, Uncommon 27%, Rare 15%, Epic 7%, Legendary 3%
+    int roll = static_cast<int>(nextLootRand() % 1000);
     AvatarWeaponRarity rar = AvatarWeaponRarity::COMMON;
-    if (roll >= 985) rar = AvatarWeaponRarity::LEGENDARY;
-    else if (roll >= 910) rar = AvatarWeaponRarity::EPIC;
-    else if (roll >= 760) rar = AvatarWeaponRarity::RARE;
-    else if (roll >= 480) rar = AvatarWeaponRarity::UNCOMMON;
+    if (roll >= 970) rar = AvatarWeaponRarity::LEGENDARY;      // 3.0% (rarest)
+    else if (roll >= 900) rar = AvatarWeaponRarity::EPIC;      // 7.0%
+    else if (roll >= 750) rar = AvatarWeaponRarity::RARE;      // 15.0%
+    else if (roll >= 480) rar = AvatarWeaponRarity::UNCOMMON;  // 27.0%
 
     AvatarWeaponItem it;
     it.uid = getUsaCampaignState().general.nextItemUid++;
@@ -442,16 +460,30 @@ AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure) {
     }
     return it;
 }
-void usaTryDropTacOpsLoot(int victimMaxHp, bool isStructure) {
-    if (!bUsaTacOpsMode) return;
-    int dropChance = std::min(75, 22 + victimMaxHp / 45 + (isStructure ? 12 : 0));
-    if (static_cast<int>(nextLootRand() % 100) >= dropChance) return;
-    AvatarWeaponItem drop = usaRollTacOpsWeaponDrop(victimMaxHp, isStructure);
-    auto& camp = getUsaCampaignState();
-    camp.general.weaponInventory.push_back(drop);
-    camp.saveToPhysfs();
-    gLastLootToast = std::string("[TAC-OPS DROP] ") + usaGetRarityName(drop.rarity) + " " + drop.displayName +
-                     (drop.affix != AvatarWeaponAffix::NONE ? (std::string(" [") + usaGetAffixName(drop.affix) + "]") : "");
-    gLastLootToastEndMs = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()) + 6500u;
+void usaTryDropTacOpsLoot(int, bool) {
+    // Loot is awarded strictly at the end of the mission (5 pieces)
 }
 std::string usaGetLastLootToast(uint32_t nowMs) { return (gLastLootToastEndMs > nowMs) ? gLastLootToast : std::string(); }
+void usaClearTacOpsSessionDrops() { gTacOpsSessionDrops.clear(); }
+const std::vector<AvatarWeaponItem>& usaGetTacOpsSessionDrops() { return gTacOpsSessionDrops; }
+void usaGrantTacOpsCompletionDrop(int tier) {
+    auto& camp = getUsaCampaignState();
+    int bestRar = -1;
+    std::string bestLabel;
+    for (int i = 0; i < 5; ++i) {
+        AvatarWeaponItem drop = usaRollTacOpsWeaponDrop(300 + tier * 250, true);
+        camp.general.weaponInventory.push_back(drop);
+        gTacOpsSessionDrops.push_back(drop);
+        if (static_cast<int>(drop.rarity) > bestRar) {
+            bestRar = static_cast<int>(drop.rarity);
+            bestLabel = std::string(usaGetRarityName(drop.rarity)) + " " + drop.displayName;
+        }
+    }
+    int scrapReward = 15 + std::max(1, tier) * 10;
+    camp.techScrap += scrapReward;
+    camp.lastOpTechScrapGained = scrapReward;
+    camp.saveToPhysfs();
+    gLastLootToast = "[OPERATION SUCCESSFUL] +" + std::to_string(scrapReward) + " TECH SCRAP & 5x LOOT (BEST: " + bestLabel + ")";
+    if (false) gLastLootToast = "[MISSION COMPLETE REWARD] 5x LOOT ACQUIRED (BEST: " + bestLabel + ")";
+    gLastLootToastEndMs = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()) + 8500u;
+}

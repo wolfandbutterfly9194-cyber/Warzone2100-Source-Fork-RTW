@@ -48,7 +48,7 @@ namespace
         int offY = (psStats->baseBreadth % 2 == 0) ? 0 : (TILE_UNITS / 2);
         int wx = world_coord(tileX) + offX;
         int wy = world_coord(tileY) + offY;
-        if (TileHasStructure(mapTile(tileX, tileY)) || !validLocation(psStats, Vector2i(wx, wy), dir, player, false)) return nullptr;
+        if (TileHasStructure(mapTile(tileX, tileY)) || (!bUsaTacOpsMode && !validLocation(psStats, Vector2i(wx, wy), dir, player, false))) return nullptr;
         STRUCTURE* built = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), dir, player, false);
         if (built != nullptr) { built->rot.direction = dir; built->status = SS_BUILT; built->body = built->structureBody(); }
         return built;
@@ -191,6 +191,86 @@ void usaApplyNativeBattleSetup()
         return;
     }
     UsaCampaignState& camp = getUsaCampaignState();
+    if (bUsaTacOpsMode)
+    {
+        // Wipe all default skirmish/tech bases & units so only our corridor Scavenger bases exist
+        for (int p = 0; p < MAX_PLAYERS; ++p) {
+            std::vector<STRUCTURE*> rmS(apsStructLists.at(p).begin(), apsStructLists.at(p).end());
+            for (STRUCTURE* s : rmS) if (s && !s->died) removeStruct(s, true);
+            std::vector<DROID*> rmD(apsDroidLists.at(p).begin(), apsDroidLists.at(p).end());
+            for (DROID* d : rmD) if (d && !d->died) vanishDroid(d);
+        }
+
+        // Player Command Avatar starts at South end of the corridor
+        int lzX = mapWidth / 2;
+        int lzY = std::max(20, mapHeight - 16);
+        for (int r = 0; r < 14; ++r) {
+            for (int dx = -8; dx <= 8; dx += 2) {
+                int tx = std::max(8, std::min(mapWidth - 9, lzX + dx));
+                int ty = std::max(14, std::min(mapHeight - 10, lzY - r));
+                if (!fpathBlockingTile(tx, ty, PROPULSION_TYPE_WHEELED) && !TileHasStructure(mapTile(tx, ty))) { lzX = tx; lzY = ty; r = 99; break; }
+            }
+        }
+        usaBeachheadLzX = lzX; usaBeachheadLzY = lzY;
+        playerPos.p.x = world_coord(lzX); playerPos.p.z = world_coord(lzY);
+        setPlayerColour(0, camp.playerColorIndex);
+        setPlayerColour(1, 7);
+        setPower(0, 2500);
+        setPower(1, 30000); if (apStructTypeLists[1] != nullptr && numStructureStats > 0) std::memset(apStructTypeLists[1], AVAILABLE, numStructureStats);
+
+        // Spawn Player Command Avatar with equipped ARPG weapons
+        auto tmpl = std::make_unique<DROID_TEMPLATE>();
+        tmpl->name = WzString::fromUtf8("Command Avatar");
+        tmpl->id = WzString::fromUtf8("TacOpsAvatar_" + std::to_string(gameTime));
+        for (int k = 0; k < DROID_MAXCOMP; ++k) tmpl->asParts[k] = 0;
+        int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(camp.general.bodyId.empty() ? "Body14SUP" : camp.general.bodyId));
+        int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(camp.general.propId.empty() ? "wheeled01" : camp.general.propId));
+        tmpl->asParts[COMP_BODY] = std::max(0, bIdx);
+        tmpl->asParts[COMP_PROPULSION] = std::max(0, pIdx);
+        SuperHeavyBlueprint avBp;
+        bool hasGarageBp = usaLoadCommandAvatarBlueprint(avBp);
+        if (hasGarageBp && !avBp.bodyId.empty()) {
+            int gb = getCompFromID(COMP_BODY, WzString::fromUtf8(avBp.bodyId));
+            if (gb >= 0) tmpl->asParts[COMP_BODY] = gb;
+        }
+        if (hasGarageBp && !avBp.propId.empty()) {
+            int gp = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(avBp.propId));
+            if (gp >= 0) tmpl->asParts[COMP_PROPULSION] = gp;
+        }
+        int wc = 0;
+        int numSlots = hasGarageBp ? std::min<int>(MAX_WEAPONS, std::max(1, avBp.numTurrets)) : 3;
+        for (int sl = 0; sl < numSlots; ++sl) {
+            std::string wId;
+            if (sl < 3) {
+                if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) wId = eq->weaponId;
+            }
+            if (wId.empty() && hasGarageBp && sl < 12) wId = avBp.turrets[sl].weaponId;
+            if (!wId.empty()) {
+                int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(wId));
+                if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; }
+            }
+        }
+        if (wc == 0) {
+            const char* defW[2] = { camp.general.weapon1Id.empty() ? "MG3Mk1" : camp.general.weapon1Id.c_str(), camp.general.weapon2Id.empty() ? "MG3Mk1" : camp.general.weapon2Id.c_str() };
+            for (int d = 0; d < 2; ++d) { int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(defW[d])); if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; } }
+        }
+        tmpl->numWeaps = std::max(1, wc);
+        tmpl->droidType = DROID_WEAPON;
+        if (DROID_TEMPLATE* pt = addTemplate(0, std::move(tmpl))) {
+            if (DROID* sh = reallyBuildDroid(pt, Position(world_coord(lzX) + TILE_UNITS / 2, world_coord(lzY) + TILE_UNITS / 2, 0), 0, false)) {
+                addDroid(sh, apsDroidLists); sh->selected = true;
+            }
+        }
+
+        // Use ScavGen templates & authentic Scavenger walls at 3 sequential corridor checkpoints
+        std::vector<std::pair<int, int>> corridorValleys = {
+            { mapWidth / 2 - 4, (mapHeight * 70) / 100 },
+            { mapWidth / 2 + 4, (mapHeight * 44) / 100 },
+            { mapWidth / 2,     std::max(22, (mapHeight * 18) / 100) }
+        };
+        ScavGen::generateAll(lzX, lzY, corridorValleys);
+        return;
+    }
     if (camp.activeTargetIndex < 0 || camp.activeTargetIndex >= static_cast<int>(camp.states.size())) return;
     Territory& target = camp.states[camp.activeTargetIndex];
     setPower(0, camp.power);
@@ -619,6 +699,90 @@ void usaApplyNativeBattleSetup()
 void usaExportSessionResults(bool playerWon)
 {
     UsaCampaignState& camp = getUsaCampaignState();
+    if (bUsaTacOpsMode)
+    {
+        for (int p = 0; p < MAX_PLAYERS; ++p) {
+            std::vector<STRUCTURE*> rmS(apsStructLists.at(p).begin(), apsStructLists.at(p).end());
+            for (STRUCTURE* s : rmS) if (s && !s->died) removeStruct(s, true);
+            std::vector<DROID*> rmD(apsDroidLists.at(p).begin(), apsDroidLists.at(p).end());
+            for (DROID* d : rmD) if (d && !d->died) vanishDroid(d);
+        }
+        int lzX = mapWidth / 2, lzY = std::max(14, mapHeight - 18);
+        std::vector<std::pair<int, int>> enemyBases;
+        FactionGenType genType = FactionGenType::SCAVGEN;
+        std::string tCode = (camp.activeTargetIndex >= 0 && camp.activeTargetIndex < static_cast<int>(camp.states.size())) ? camp.states[camp.activeTargetIndex].code : "CA";
+        usaApplyTerritoryMapToLiveWorld(tCode, lzX, lzY, enemyBases, genType);
+        for (int r = 0; r < 12; ++r) {
+            if (!fpathBlockingTile(lzX, lzY + r, PROPULSION_TYPE_WHEELED) && !TileHasStructure(mapTile(lzX, lzY + r))) { lzY += r; break; }
+            if (!fpathBlockingTile(lzX, lzY - r, PROPULSION_TYPE_WHEELED) && !TileHasStructure(mapTile(lzX, lzY - r))) { lzY -= r; break; }
+        }
+        usaBeachheadLzX = lzX; usaBeachheadLzY = lzY;
+        setPlayerColour(0, camp.playerColorIndex);
+        setPlayerColour(1, 7);
+        setPower(0, 2500);
+        setPower(1, 25000);
+
+        // Spawn Player Command Avatar with equipped ARPG weapons
+        auto tmpl = std::make_unique<DROID_TEMPLATE>();
+        tmpl->name = WzString::fromUtf8("Command Avatar");
+        tmpl->id = WzString::fromUtf8("TacOpsAvatar_" + std::to_string(gameTime));
+        for (int k = 0; k < DROID_MAXCOMP; ++k) tmpl->asParts[k] = 0;
+        int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(camp.general.bodyId.empty() ? "Body14SUP" : camp.general.bodyId));
+        int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(camp.general.propId.empty() ? "wheeled01" : camp.general.propId));
+        tmpl->asParts[COMP_BODY] = std::max(0, bIdx);
+        tmpl->asParts[COMP_PROPULSION] = std::max(0, pIdx);
+        SuperHeavyBlueprint avBp;
+        bool hasGarageBp = usaLoadCommandAvatarBlueprint(avBp);
+        if (hasGarageBp && !avBp.bodyId.empty()) {
+            int gb = getCompFromID(COMP_BODY, WzString::fromUtf8(avBp.bodyId));
+            if (gb >= 0) tmpl->asParts[COMP_BODY] = gb;
+        }
+        if (hasGarageBp && !avBp.propId.empty()) {
+            int gp = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(avBp.propId));
+            if (gp >= 0) tmpl->asParts[COMP_PROPULSION] = gp;
+        }
+        int wc = 0;
+        int numSlots = hasGarageBp ? std::min<int>(MAX_WEAPONS, std::max(1, avBp.numTurrets)) : 3;
+        for (int sl = 0; sl < numSlots; ++sl) {
+            std::string wId;
+            if (sl < 3) {
+                if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) wId = eq->weaponId;
+            }
+            if (wId.empty() && hasGarageBp && sl < 12) wId = avBp.turrets[sl].weaponId;
+            if (!wId.empty()) {
+                int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(wId));
+                if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; }
+            }
+        }
+        if (wc == 0) {
+            const char* defW[2] = { camp.general.weapon1Id.empty() ? "MG3Mk1" : camp.general.weapon1Id.c_str(), camp.general.weapon2Id.empty() ? "MG3Mk1" : camp.general.weapon2Id.c_str() };
+            for (int d = 0; d < 2; ++d) { int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(defW[d])); if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; } }
+        }
+        tmpl->numWeaps = std::max(1, wc);
+        tmpl->droidType = DROID_WEAPON;
+        if (DROID_TEMPLATE* pt = addTemplate(0, std::move(tmpl))) {
+            if (DROID* sh = reallyBuildDroid(pt, Position(world_coord(lzX) + TILE_UNITS / 2, world_coord(lzY) + TILE_UNITS / 2, 0), 0, false)) {
+                addDroid(sh, apsDroidLists); sh->selected = true;
+            }
+        }
+
+        // Spawn Small Scavenger Base at generated enemy anchor (Factory + Power + Bunkers + Perimeter Walls)
+        int bx = enemyBases.empty() ? std::max(16, std::min(mapWidth - 16, mapWidth - lzX)) : enemyBases.front().first;
+        int by = enemyBases.empty() ? std::max(16, std::min(mapHeight - 16, mapHeight - lzY)) : enemyBases.front().second;
+        spawnNativeStruct("A0BaBaFactory", bx, by, 1);
+        spawnNativeStruct("A0BaBaPowerGenerator", bx - 4, by - 2, 1);
+        spawnNativeStruct("A0BaBaBunker", bx - 5, by + 4, 1);
+        spawnNativeStruct("A0BaBaBunker", bx + 5, by + 4, 1);
+        spawnNativeStruct("GuardTower1", bx, by + 5, 1);
+        for (int wx = bx - 6; wx <= bx + 6; ++wx) {
+            if (std::abs(wx - bx) > 1) spawnNativeStruct("A0HardcreteMk1Wall", wx, by + 7, 1);
+            spawnNativeStruct("A0HardcreteMk1Wall", wx, by - 5, 1);
+        }
+        spawnNativeDroid("Scav Trike", "B4body-sml-trike01", "BaBaProp", "BaBaMG", bx - 3, by + 6, 1);
+        spawnNativeDroid("Scav Buggy", "B3body-sml-buggy01", "BaBaProp", "BaBaMG", bx + 3, by + 6, 1);
+        spawnNativeDroid("Scav Jeep", "B2crJeep", "BaBaProp", "BaBaRocket", bx, by + 6, 1);
+        return;
+    }
     if (camp.activeTargetIndex < 0 || camp.activeTargetIndex >= static_cast<int>(camp.states.size())) return;
     Territory& target = camp.states[camp.activeTargetIndex];
     camp.power = getPower(0);

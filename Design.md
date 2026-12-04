@@ -1,56 +1,39 @@
-# Warzone 2120: Blue Project — Game Design & Architecture Document
+# Warzone 2120: Blue Project — Design & Architecture Document
 
-**Repository:** `https://github.com`  
-**Status:** Active Development — Core Loop, Command Avatar ARPG Loot/Inventory & Tac-Ops Console Functional  
-
----
-
-## 1. High-Level Vision & Core Pillars
-**Warzone 2120: Blue Project** transforms *Warzone 2100* into a persistent grand-strategy and tactical action-RTS campaign set across a 50-state North American theater:
-- **Strategic Overworld Campaign (`src/usa_overworld_ui.cpp`, `src/usa_campaign_state.cpp`)**: Turn-based territorial conquest across 50 US states/sectors with persistent base layouts, power economy, strategic research, expeditionary unit design, and **Tac-Ops** special operations.
-- **Persistent Base & Defense Architecture (`src/usa_metagame_bridge.cpp`)**: Player-built structures and defensive emplacements are serialized per territory (`usa_campaign/bases/<STATE>.base`) and restored automatically on re-entry or enemy counter-attacks.
-- **Command Avatar (`Body14SUP` — Dragon Command Chassis)**: A persistent hero commander unit (`Command Avatar`) with live XP leveling (`1–100`), 6-stat attribute allocation, active **Rapid Fire Salvo** skill, a dedicated **Skill Tree**, a **3D Avatar Garage**, and a **5-Tier ARPG Weapon Armory (`EQUIP AVATAR`)** exclusive to **Tac-Ops**.
-- **In-Engine Creation Suite (`src/usa_unit_editor.cpp`, `src/frontend.cpp`)**: Integrated **Unit Designer 2.0**, **Command Unit Editor**, **Mapgen**, and a live **Combat Sandbox Simulator** with instant scavenger squad/horde spawning and clean return-to-origin routing.
+## 1. Repository & Build Overview
+* **Repository:** `https://github.com` (`main` branch)
+* **Upstream Base:** Warzone 2100 v4.7.0 (custom `data/base/texpages/bdrops/backdrop0..6.png`, stripped vanilla logo, uppercase main menu: `GLOBAL RECLAMATION CAMPAIGN`, `OPTIONS`, `EDITOR SUITE`, `QUIT`)
+* **Windows Build Pipeline:** CMake + MSVC Release (`build/src/Release/warzone2100.exe`) linked against prebuilt Rust static library `3rdparty/wzmapeditor/target/release/wzmapgen_ffi.lib`
 
 ---
 
-## 2. Implemented Systems & Recent Milestones
-
-### A. Command Avatar (`C-AVATAR`) & 5-Tier ARPG Weapon Loot System
-- **5 ARPG Rarity Tiers (`AvatarWeaponRarity`)**:
-  - **Common** (White): `0–1` random stat boosted by `+3%` to `+8%`.
-  - **Uncommon** (Green): `2` random stats boosted by `+10%` to `+20%`.
-  - **Rare** (Blue): `3` random stats boosted by `+22%` to `+38%` + **1 Special Combat Affix**.
-  - **Epic** (Purple): `4` random stats boosted by `+40%` to `+60%` + **1 Special Combat Affix**.
-  - **Legendary** (Gold): All `5` stats boosted by `+65%` to `+100%` + **1 Special Combat Affix**.
-- **5 Scalable Weapon Attributes**:
-  1. **Damage (`bonusDamagePct`)** — scales projectile impact damage in `src/combat.cpp`.
-  2. **Rate of Fire (`bonusRofPct`)** — reduces `firePause` cooldown in `src/combat.cpp`.
-  3. **Armor Penetration (`bonusArmorPenPct`)** — reduces effective target armor up to `95%` in `src/combat.cpp`.
-  4. **Range (`bonusRangePct`)** — scales short and long weapon engagement range in `src/combat.cpp`.
-  5. **Turret Rotation (`bonusRotPct`)** — scales turret tracking rotation rate (`rotRate`) in `src/action.cpp`.
-- **Rare+ Special Combat Affixes (`AvatarWeaponAffix`)**:
-  - **High Explosive**: `+40%` bonus high-explosive impact damage.
-  - **Incendiary**: `+30%` thermal incendiary damage bonus.
-  - **Electrical**: Arc lightning chains to up to `2` nearby enemy droids within `3` tiles on hit.
-  - **Double Shot**: Immediately fires a second bonus projectile (`+25` tick offset) on every attack.
-- **`EQUIP AVATAR` Category Armory (`src/usa_overworld_ui.cpp`)**:
-  - Accessible from the **`C-AVATAR`** tab alongside **`AVATAR GARAGE`** and **`SKILL TREE`**.
-  - Organizes all looted weapons into **6 categories** (*Machineguns*, *Cannons*, *Rockets*, *Missiles*, *Energy / Laser*, *Flamer / Mortar*) with rarity borders, exact rolled stat percentages, special affix callouts, and 3-slot turret assignment (`SLOT 1`, `SLOT 2`, `SLOT 3`) persisted in `usa_campaign_save.txt`.
-- **Tac-Ops Mode Isolation (`bUsaTacOpsMode`)**:
-  - Weapon loot drops (`usaTryDropTacOpsLoot`) and live HUD loot toast notifications (`[TAC-OPS DROP]`) trigger exclusively during **Tac-Ops** operations, keeping standard overworld campaign battles separate.
-
-### B. Overworld Console & Navigation (`src/usa_overworld_ui.cpp`)
-- **5-Tab Strategic Console**: **`SECTOR`** | **`TAC-OPS`** | **`RESEARCH`** | **`DESIGN`** | **`C-AVATAR`**.
-- **Clean Menu & Editor Transitions (`src/frontend.cpp`, `src/usa_overworld_ui.cpp`)**:
-  - Quitting from the USA World Map calls `changeTitleMode(TITLE)` so the Main Menu renders cleanly without greyed-out overlays.
-  - Exiting the Combat Simulator returns directly to whichever editor launched it (**USA Overworld `AVATAR GARAGE`** vs. **Main Menu `EDITOR SUITE`**).
-  - Clean simulator sandbox initialization with zero pre-spawned enemy target clutter and working HUD controls (`SPAWN SCAV SQUAD (8)`, `SPAWN SCAV HORDE (24)`, `KILL ALL ENEMIES`, `LEAVE SIMULATION`).
+## 2. USA Risk-Style Overworld Campaign & Procedural Mapgen
+* **Overworld Campaign (`src/usa_campaign_state.h/.cpp`, `src/usa_overworld_ui.h/.cpp`):**
+  * 49 territories (48 contiguous US states + offshore `Motherbase [MB]`), custom faction name + 8 AI-excluded colors, 1 invasion per turn (`END TURN` collects power income), 10-slot expeditionary loadout manifest, and persistent per-territory base saves (`usa_campaign/usa_campaign_save.txt` and `usa_campaign/bases/<CODE>.base`).
+* **Procedural Map Generation (`3rdparty/wzmapeditor/crates/wzmapgen-ffi`, `src/wzmapgen_ffi.h`):**
+  * Deterministic per-state `144x144` maps (Arizona/Urban/Rockies tilesets) loaded via `setSpecialInMemoryMap()` (`MB` loads `2p-TMarz`).
+* **Battle Setup & ScavGen (`src/usa_battle_setup.h/.cpp`, `src/usa_scav_gen.h/.cpp`):**
+  * Vanilla+ Alpha 1 starting tech, beachhead LZ selection + kinematic Invasion Dropship unloading, and 5 escalating Scavenger waves after a 300s awareness timer.
 
 ---
 
-## 3. Next Planned Milestones
-1. **Tac-Ops Mission Launcher & Deployment Loop**:
-   - Build out the **`TAC-OPS`** tab mission selector (difficulty tiers, enemy factions, wave/boss encounters, and extraction rules) that sets `bUsaTacOpsMode = true` so players can deploy their Command Avatar and farm 5-tier weapon loot drops live.
-2. **Interactive Tech Tree Integration (`RESEARCH` Tab)**:
-   - Connect the **`RESEARCH`** tab to an interactive visual tech tree supporting custom pre-vanilla and post-vanilla research nodes.
+## 3. Command Avatar (`C-AVATAR`), Skill Tree & Tac-Ops ARPG Loot System
+* **Unit Designer 2.0 & Command Avatar (`src/usa_unit_editor.h/.cpp`, `src/design.cpp`):**
+  * 4 hull tiers (`1T` Standard, `2T` Double-Wide, `3T` Assault Wedge, `4T` Siege Platform), up to 4 fused sub-hulls, surface-raycast turret placement (`MAX_WEAPONS 4`), and `Sk-Rush` Combat Simulator (`bUsaSimulatorMode`).
+  * `Body14SUP` (Dragon Chassis) reserved exclusively for the **Command Avatar** (`AVATAR GARAGE` + `SKILL TREE` modal overlay on the `C-AVATAR` tab).
+* **Tac-Ops Mode & ARPG Weapon Inventory (`src/usa_campaign_state.cpp`, `src/combat.cpp`, `src/action.cpp`):**
+  * Isolated to **Tac-Ops** (`bUsaTacOpsMode`, accessible via the `TAC-OPS` button next to `SECTOR` on the World Map).
+  * 5 ARPG rarity tiers (`Common`, `Uncommon`, `Rare`, `Epic`, `Legendary`) rolling randomized stat buffs across **Damage, ROF, Armor Penetration, Range, and Turret Rotation**, plus 4 special effects on Rare+ drops (**High Explosive**, **Incendiary**, **Electrical**, **Double Shot**) and a category-organized **`EQUIP AVATAR`** screen.
+
+---
+
+## 4. Custom Base Structures, `2048x2048` Atlas & Truck Build HUD
+* **Hab Unit Complex (`A0HabTower` — `hab_tower.pie` & `hab_tower_mk2.pie`):**
+  * **Stage 1 (`hab_tower.pie`):** High-rise residential tower (`HAB UNIT 1`) with 7 glowing blue/purple neon window rows, 3D window brow/sill ledges, 4-column subdivided ribbed concrete base plinth & upper crown band, cantilevered double sci-fi bulkhead entrance lobby, rooftop yellow-ringed `H` helipad with railed stairs + single-bulkhead roof access penthouse, and 6-sided 3D flowering shrubbery perimeter gardens—paired on a weathered black tarmac compound pad (`raised concrete hump curb`) with an unattached ground-level **Administration Building** (clerestory windows, front bulkhead awning, roof access hatch, parabolic satellite dish, and 4 staggered comms antennae).
+  * **Stage 2 Upgrade (`hab_tower_mk2.pie`):** Triggered vanilla-style by selecting Trucks and clicking an existing Hab Unit Tower (`SS_BEING_BUILT` rising blue construction animation from 50% to 100%). Expands the tarmac compound uniformly and constructs **`HAB UNIT 2`** connected via an enclosed **ground corridor**, **mid-height glass skybridge**, and **rooftop railing scaffold walk-bridge** leading to a **rooftop Children's Park** (safety turf court, slide, twin swingset, merry-go-round) bordered by 3D flowering shrubs.
+* **Asphalt Road Tile (`A0RoadTile` — `hab_road.pie` / `HabTarmac.png`):**
+  * `1x1` weathered asphalt road tile with tire wear tracks, surface grain, and yellow dashed center striping engineered to sit flush with the Hab Complex tarmac compound.
+* **High-Resolution Texture Atlas (`data/mp/texpages/HabComplex2048.png`):**
+  * `2048x2048` atlas separating the 4 tower wall bays (`512x1024` each) from isolated `512x512` material quadrants (Helipad, Children's Park Turf & Play Swatches, Flowering Shrubbery, Dark Garden Soil, Weathered Tarmac, Ribbed Concrete, Single/Double Chamfered Bulkhead Doors, and Brushed Titanium Roof Decking) to eliminate mipmap bleed.
+* **Custom Structures HUD Drawer (`src/usa_metagame_bridge.cpp`):**
+  * Compact **Blue Star + Hammer** icon docked beside the bottom-left command reticule when Trucks are selected, opening an opaque dark-grey drawer for **`HAB UNIT TOWER (3x2)`** and **`ASPHALT ROAD (1x1)`**.
