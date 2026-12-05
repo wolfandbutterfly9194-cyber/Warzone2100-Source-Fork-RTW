@@ -775,6 +775,36 @@ bool loadBrainStats(WzConfig &ini)
 		psStats->designable = ini.value("designable", false).toBool();
 		ini.endGroup();
 	}
+	if (retVal) {
+int u6Idx = getCompFromID(COMP_BODY, WzString::fromUtf8("BodyUltra6"));
+if (u6Idx >= 0) {
+struct U6Var { const char* id; const char* name; const char* pie; unsigned hp; int kin; int heat; };
+const U6Var vars[] = {
+{ "BodyUltra6Trk", "*Leviathan 6T (Tracked)*",    "drhbod_ultra6_trk.pie", 2950, 62, 55 },
+{ "BodyUltra6Htr", "*Leviathan 6T (Half-Track)*", "drhbod_ultra6_htr.pie", 2750, 58, 50 },
+{ "BodyUltra6Hov", "*Leviathan 6T (Hover)*",      "drhbod_ultra6_hov.pie", 2450, 50, 46 }
+};
+for (const auto& v : vars) {
+int existing = getCompFromID(COMP_BODY, WzString::fromUtf8(v.id));
+iIMDBaseShape* vImd = modelGet(WzString::fromUtf8(v.pie));
+if (existing >= 0) {
+if (asBodyStats[existing].pIMD == nullptr && vImd != nullptr) asBodyStats[existing].pIMD = vImd;
+} else if (vImd != nullptr) {
+BODY_STATS copy = asBodyStats[u6Idx];
+copy.id = WzString::fromUtf8(v.id);
+copy.name = WzString::fromUtf8(v.name);
+copy.ref = STAT_BODY + asBodyStats.size();
+copy.pIMD = vImd;
+copy.base.hitpoints = v.hp;
+copy.base.armour = v.kin;
+copy.base.thermal = v.heat;
+for (int j = 0; j < MAX_PLAYERS; ++j) copy.upgrade[j] = copy.base;
+asBodyStats.push_back(std::move(copy));
+}
+}
+}
+}
+	for (auto& b : asBodyStats) { lookupCompStatPtr[b.id] = &b; }
 	return retVal;
 }
 

@@ -1171,7 +1171,7 @@
                        "hitpoints":  2600,
                        "id":  "BodyUltra6",
                        "model":  "drhbod_ultra6.pie",
-                       "name":  "*Leviathan Ultra-Heavy*",
+                       "name":  "*Leviathan 6T (Wheeled)*",
                        "powerOutput":  95000,
                        "propulsionExtraModels":  {
                                                      "HalfTrack":  {
@@ -1226,5 +1226,203 @@
                        "size":  "HEAVY",
                        "weaponSlots":  6,
                        "weight":  1800
-                   }
+                   },
+    "BodyUltra6Trk":  {
+                          "armourHeat":  55,
+                          "armourKinetic":  62,
+                          "buildPoints":  1800,
+                          "buildPower":  650,
+                          "class":  "Droids",
+                          "designable":  true,
+                          "hitpoints":  2950,
+                          "id":  "BodyUltra6Trk",
+                          "model":  "drhbod_ultra6_trk.pie",
+                          "name":  "*Leviathan 6T (Tracked)*",
+                          "powerOutput":  95000,
+                          "propulsionExtraModels":  {
+                                                        "HalfTrack":  {
+                                                                          "left":  "prhhtr3.pie"
+                                                                      },
+                                                        "HalfTrack02":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "HalfTrack03":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "V-Tol":  {
+                                                                      "left":  "prhvtl4.pie",
+                                                                      "moving":  "fxvtl12.pie"
+                                                                  },
+                                                        "V-Tol02":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "V-Tol03":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "hover01":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover02":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover03":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "tracked01":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked02":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked03":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "wheeled01":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled02":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled03":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      }
+                                                    },
+                          "size":  "HEAVY",
+                          "weaponSlots":  6,
+                          "weight":  1800
+                      },
+    "BodyUltra6Htr":  {
+                          "armourHeat":  50,
+                          "armourKinetic":  58,
+                          "buildPoints":  1800,
+                          "buildPower":  650,
+                          "class":  "Droids",
+                          "designable":  true,
+                          "hitpoints":  2750,
+                          "id":  "BodyUltra6Htr",
+                          "model":  "drhbod_ultra6_htr.pie",
+                          "name":  "*Leviathan 6T (Half-Track)*",
+                          "powerOutput":  95000,
+                          "propulsionExtraModels":  {
+                                                        "HalfTrack":  {
+                                                                          "left":  "prhhtr3.pie"
+                                                                      },
+                                                        "HalfTrack02":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "HalfTrack03":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "V-Tol":  {
+                                                                      "left":  "prhvtl4.pie",
+                                                                      "moving":  "fxvtl12.pie"
+                                                                  },
+                                                        "V-Tol02":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "V-Tol03":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "hover01":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover02":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover03":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "tracked01":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked02":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked03":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "wheeled01":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled02":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled03":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      }
+                                                    },
+                          "size":  "HEAVY",
+                          "weaponSlots":  6,
+                          "weight":  1800
+                      },
+    "BodyUltra6Hov":  {
+                          "armourHeat":  46,
+                          "armourKinetic":  50,
+                          "buildPoints":  1800,
+                          "buildPower":  650,
+                          "class":  "Droids",
+                          "designable":  true,
+                          "hitpoints":  2450,
+                          "id":  "BodyUltra6Hov",
+                          "model":  "drhbod_ultra6_hov.pie",
+                          "name":  "*Leviathan 6T (Hover)*",
+                          "powerOutput":  95000,
+                          "propulsionExtraModels":  {
+                                                        "HalfTrack":  {
+                                                                          "left":  "prhhtr3.pie"
+                                                                      },
+                                                        "HalfTrack02":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "HalfTrack03":  {
+                                                                            "left":  "prhhtr3.pie"
+                                                                        },
+                                                        "V-Tol":  {
+                                                                      "left":  "prhvtl4.pie",
+                                                                      "moving":  "fxvtl12.pie"
+                                                                  },
+                                                        "V-Tol02":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "V-Tol03":  {
+                                                                        "left":  "prhvtl4.pie",
+                                                                        "moving":  "fxvtl12.pie"
+                                                                    },
+                                                        "hover01":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover02":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "hover03":  {
+                                                                        "left":  "prhhov1.pie"
+                                                                    },
+                                                        "tracked01":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked02":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "tracked03":  {
+                                                                          "left":  "prhtrk3.pie"
+                                                                      },
+                                                        "wheeled01":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled02":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      },
+                                                        "wheeled03":  {
+                                                                          "left":  "prhwhl1.pie"
+                                                                      }
+                                                    },
+                          "size":  "HEAVY",
+                          "weaponSlots":  6,
+                          "weight":  1800
+                      }
 }

@@ -30,6 +30,7 @@
 
 #include "action.h"
 #include "component.h"
+extern iIMDBaseShape* modelGet(const WzString& filename);
 #include "display3d.h"
 #include "effects.h"
 #include "intdisplay.h"
@@ -515,7 +516,7 @@ if (mainPropMask == 0) mainPropMask = 3;
 	const iIMDBaseShape *psShapeProp = (leftFirst ? getLeftPropulsionIMD(psDroid) : getRightPropulsionIMD(psDroid));
     {
         int u6B = psDroid->asBits[COMP_BODY];
-        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+        if (u6B >= 0 && asBodyStats[u6B].id.startsWith("BodyUltra6")) { const std::string bid = asBodyStats[u6B].id.toUtf8(); const char* uPie = (bid == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((bid == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((bid == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie")); if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) { asBodyStats[u6B].pIMD = dSh; const_cast<DROID*>(psDroid)->sDisplay.imd = dSh; } psShapeProp = nullptr; } if (false && psShapeProp) {
             bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
             float sx = 3.15f, sy = 1.45f, sz = 3.10f;
             if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {
@@ -627,6 +628,26 @@ if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMa
 }
 }
 	const iIMDBaseShape *psBaseShapeBody = BODY_IMD(psDroid, psDroid->player);
+    {
+        int bCur = psDroid->asBits[COMP_BODY];
+        std::string curBid = (bCur >= 0 && bCur < static_cast<int>(asBodyStats.size())) ? asBodyStats[bCur].id.toUtf8() : "";
+        if (psDroid->player == 0) { if (psShBp && psShBp->bodyId.rfind("BodyUltra6", 0) == 0) curBid = psShBp->bodyId;
+        extern bool bUsaSimulatorMode; extern std::string usaSimulatorClassName;
+        if (bUsaSimulatorMode && !usaSimulatorClassName.empty()) {
+            if (const SuperHeavyBlueprint* simBp = usaFindSuperHeavyByName(usaSimulatorClassName)) {
+                if (simBp->bodyId.rfind("BodyUltra6", 0) == 0) curBid = simBp->bodyId;
+            }
+        }
+        extern bool usaLoadCommandAvatarBlueprint(SuperHeavyBlueprint& outAv);
+        if (std::strcmp(psDroid->aName, "Command Avatar") == 0) {
+            SuperHeavyBlueprint liveAv;
+            if (usaLoadCommandAvatarBlueprint(liveAv) && liveAv.bodyId.rfind("BodyUltra6", 0) == 0) curBid = liveAv.bodyId;
+        }
+        if (curBid.rfind("BodyUltra6", 0) == 0) {
+            const char* uPie = (curBid == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((curBid == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((curBid == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie"));
+            if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) psBaseShapeBody = dSh;
+        } }
+    }
 	const iIMDShape *psShapeBody = (psBaseShapeBody) ? psBaseShapeBody->displayModel() : nullptr;
 	if (psShapeBody)
 	{
@@ -927,7 +948,7 @@ if (pie_Draw3DShape(mainBImd, 0, colour, brightness, pieFlag, iPieData, jMat, vi
         psShapeProp = (leftFirst ? getRightPropulsionIMD(psDroid) : getLeftPropulsionIMD(psDroid));
     {
         int u6B = psDroid->asBits[COMP_BODY];
-        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+        if (u6B >= 0 && asBodyStats[u6B].id.startsWith("BodyUltra6")) { const std::string bid = asBodyStats[u6B].id.toUtf8(); const char* uPie = (bid == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((bid == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((bid == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie")); if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) { asBodyStats[u6B].pIMD = dSh; const_cast<DROID*>(psDroid)->sDisplay.imd = dSh; } psShapeProp = nullptr; } if (false && psShapeProp) {
             bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
             float sx = 3.15f, sy = 1.45f, sz = 3.10f;
             if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {
@@ -950,7 +971,7 @@ if (pie_Draw3DShape(mainBImd, 0, colour, brightness, pieFlag, iPieData, jMat, vi
     }
     {
         int u6B = psDroid->asBits[COMP_BODY];
-        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+        if (u6B >= 0 && asBodyStats[u6B].id.startsWith("BodyUltra6")) { const std::string bid = asBodyStats[u6B].id.toUtf8(); const char* uPie = (bid == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((bid == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((bid == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie")); if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) { asBodyStats[u6B].pIMD = dSh; const_cast<DROID*>(psDroid)->sDisplay.imd = dSh; } psShapeProp = nullptr; } if (false && psShapeProp) {
             bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
             float sx = 3.15f, sy = 1.45f, sz = 3.10f;
             if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {

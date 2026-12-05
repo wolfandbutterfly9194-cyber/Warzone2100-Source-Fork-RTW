@@ -719,7 +719,7 @@ return &asWeaponStats[i];
 return nullptr;
 };
 
-const char* defBodies[] = { "Body14SUP", "Body14SUPMk2" };
+const char* defBodies[] = { "Body14SUP", "Body14SUPMk2", "BodyUltra6" };
 const char* defProps[]  = { "wheeled01" };
 const char* defWeaps[]  = { "MG3Mk1", "Cannon2A-TMk1", "Rocket-Pod" };
 for (const char* id : defBodies) findAndUnlockBody(id);
@@ -747,7 +747,7 @@ else
 {
 for (size_t i = 1; i < asBodyStats.size(); ++i)
 {
-if (_stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUP") == 0 || _stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUPMk2") == 0)
+if (_stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUP") == 0 || _stricmp(asBodyStats[i].id.toUtf8().c_str(), "Body14SUPMk2") == 0 || _stricmp(asBodyStats[i].id.toUtf8().c_str(), "BodyUltra6") == 0)
 {
 asBodyStats[i].designable = false;
 if (selectedPlayer < MAX_PLAYERS && apCompLists[selectedPlayer][COMP_BODY] != nullptr)

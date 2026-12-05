@@ -1,4 +1,4 @@
-﻿#include <physfs.h>
+#include <physfs.h>
 #include "display.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -169,11 +169,38 @@ void usaApplyNativeBattleSetup()
         
         for (int r = 0; r < 12; ++r) { if (!fpathBlockingTile(lzX, lzY + r, PROPULSION_TYPE_TRACKED) && !TileHasStructure(mapTile(lzX, lzY + r))) { lzY += r; break; } if (!fpathBlockingTile(lzX, lzY - r, PROPULSION_TYPE_TRACKED) && !TileHasStructure(mapTile(lzX, lzY - r))) { lzY -= r; break; } }
         usaBeachheadLzX = lzX; usaBeachheadLzY = lzY;
+        SuperHeavyBlueprint avSimStorage;
         const SuperHeavyBlueprint* bp = usaFindSuperHeavyByName(usaSimulatorClassName);
+        extern bool bUsaSimulatorWasCommandAvatar; if ((bUsaSimulatorWasCommandAvatar || usaSimulatorClassName == "Command Avatar") && usaLoadCommandAvatarBlueprint(avSimStorage)) {
+            bp = &avSimStorage;
+        }
         if (!bp && !usaGetSuperHeavyBlueprints().empty()) bp = &usaGetSuperHeavyBlueprints().front();
         if (bp)
         {
             int bIdx = getCompFromID(COMP_BODY, WzString::fromUtf8(bp->bodyId));
+            if (bIdx < 0) {
+                for (int bi = 0; bi < static_cast<int>(asBodyStats.size()); ++bi) {
+                    if (asBodyStats[bi].id == WzString::fromUtf8(bp->bodyId)) { bIdx = bi; break; }
+                }
+            }
+            if (bIdx < 0 && bp->bodyId.rfind("BodyUltra6", 0) == 0) {
+                int u6 = getCompFromID(COMP_BODY, WzString::fromUtf8("BodyUltra6"));
+                if (u6 >= 0) {
+                    const char* uPie = (bp->bodyId == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((bp->bodyId == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((bp->bodyId == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie"));
+                    extern iIMDBaseShape* modelGet(const WzString& filename);
+                    BODY_STATS cp = asBodyStats[u6];
+                    cp.id = WzString::fromUtf8(bp->bodyId);
+                    cp.ref = STAT_BODY + asBodyStats.size();
+                    if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) cp.pIMD = dSh;
+                    asBodyStats.push_back(std::move(cp));
+                    bIdx = static_cast<int>(asBodyStats.size()) - 1;
+                }
+            }
+            if (bIdx >= 0 && bp->bodyId.rfind("BodyUltra6", 0) == 0) {
+                const char* uPie = (bp->bodyId == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((bp->bodyId == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((bp->bodyId == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie"));
+                extern iIMDBaseShape* modelGet(const WzString& filename);
+                if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) asBodyStats[bIdx].pIMD = dSh;
+            }
             int pIdx = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(bp->propId));
             if (bIdx >= 0 && pIdx >= 0)
             {
@@ -231,6 +258,24 @@ void usaApplyNativeBattleSetup()
         bool hasGarageBp = usaLoadCommandAvatarBlueprint(avBp);
         if (hasGarageBp && !avBp.bodyId.empty()) {
             int gb = getCompFromID(COMP_BODY, WzString::fromUtf8(avBp.bodyId));
+        if (gb < 0) {
+            for (int bi = 0; bi < static_cast<int>(asBodyStats.size()); ++bi) {
+                if (asBodyStats[bi].id == WzString::fromUtf8(avBp.bodyId)) { gb = bi; break; }
+            }
+        }
+        if (gb < 0 && avBp.bodyId.rfind("BodyUltra6", 0) == 0) {
+            int u6 = getCompFromID(COMP_BODY, WzString::fromUtf8("BodyUltra6"));
+            if (u6 >= 0) {
+                const char* uPie = (avBp.bodyId == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((avBp.bodyId == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((avBp.bodyId == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie"));
+                extern iIMDBaseShape* modelGet(const WzString& filename);
+                BODY_STATS cp = asBodyStats[u6];
+                cp.id = WzString::fromUtf8(avBp.bodyId);
+                cp.ref = STAT_BODY + asBodyStats.size();
+                if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) cp.pIMD = dSh;
+                asBodyStats.push_back(std::move(cp));
+                gb = static_cast<int>(asBodyStats.size()) - 1;
+            }
+        }
             if (gb >= 0) tmpl->asParts[COMP_BODY] = gb;
         }
         if (hasGarageBp && !avBp.propId.empty()) {
@@ -735,6 +780,24 @@ void usaExportSessionResults(bool playerWon)
         bool hasGarageBp = usaLoadCommandAvatarBlueprint(avBp);
         if (hasGarageBp && !avBp.bodyId.empty()) {
             int gb = getCompFromID(COMP_BODY, WzString::fromUtf8(avBp.bodyId));
+        if (gb < 0) {
+            for (int bi = 0; bi < static_cast<int>(asBodyStats.size()); ++bi) {
+                if (asBodyStats[bi].id == WzString::fromUtf8(avBp.bodyId)) { gb = bi; break; }
+            }
+        }
+        if (gb < 0 && avBp.bodyId.rfind("BodyUltra6", 0) == 0) {
+            int u6 = getCompFromID(COMP_BODY, WzString::fromUtf8("BodyUltra6"));
+            if (u6 >= 0) {
+                const char* uPie = (avBp.bodyId == "BodyUltra6Trk") ? "drhbod_ultra6_trk.pie" : ((avBp.bodyId == "BodyUltra6Htr") ? "drhbod_ultra6_htr.pie" : ((avBp.bodyId == "BodyUltra6Hov") ? "drhbod_ultra6_hov.pie" : "drhbod_ultra6.pie"));
+                extern iIMDBaseShape* modelGet(const WzString& filename);
+                BODY_STATS cp = asBodyStats[u6];
+                cp.id = WzString::fromUtf8(avBp.bodyId);
+                cp.ref = STAT_BODY + asBodyStats.size();
+                if (iIMDBaseShape* dSh = modelGet(WzString::fromUtf8(uPie))) cp.pIMD = dSh;
+                asBodyStats.push_back(std::move(cp));
+                gb = static_cast<int>(asBodyStats.size()) - 1;
+            }
+        }
             if (gb >= 0) tmpl->asParts[COMP_BODY] = gb;
         }
         if (hasGarageBp && !avBp.propId.empty()) {
