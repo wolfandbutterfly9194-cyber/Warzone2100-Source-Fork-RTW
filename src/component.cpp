@@ -751,7 +751,7 @@ if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMa
                             if (wStat < 0) continue;
                             int weapSlot = std::min<int>(t, std::max<int>(0, psDroid->numWeaps - 1));
                             Rotation rot = (psDroid->numWeaps > 0) ? getInterpolatedWeaponRotation(psDroid, weapSlot, graphicsTime) : Rotation(psDroid->rot.direction, 0, 0);
-                            glm::mat4 tMat = modifiedModelMatrix * glm::translate(glm::vec3(psShBp->turrets[t].snapX, psShBp->bodyOffsetY + psShBp->turrets[t].snapY, psShBp->bodyOffsetZ + psShBp->turrets[t].snapZ)) * glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3(psShBp->turrets[t].scale));
+                            glm::mat4 tMat = modifiedModelMatrix * glm::translate(glm::vec3(psShBp->turrets[t].snapX, psShBp->bodyOffsetY + psShBp->turrets[t].snapY, psShBp->bodyOffsetZ + psShBp->turrets[t].snapZ)) * glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f)) * glm::scale(glm::vec3(psShBp->turrets[t].scale * ((psShBp->turrets[t].weaponId.rfind("MainGun-", 0) == 0) ? (((psShBp->turrets[t].weaponId == "MainGun-Cannon" || psShBp->turrets[t].weaponId == "MainGun-Railgun") ? 1.30f : 1.55f) * std::max<float>(1.0f, (psShapeBody ? float(psShapeBody->max.x - psShapeBody->min.x) : 170.0f) / 180.0f)) : 1.0f)));
                             float hT = psDroid->heightAboveMap + psShBp->bodyOffsetY + psShBp->turrets[t].snapY;
                             int rec = (psDroid->numWeaps > 0) ? getRecoil(psDroid->asWeaps[weapSlot]) : 0;
                             tMat *= glm::translate(glm::vec3(0.f, 0.f, rec / 3.f));
@@ -772,7 +772,7 @@ if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMa
                             float localHeightAboveTerrain = psDroid->heightAboveMap;
                             size_t bodyConnectorIndex = (iConnector < VTOL_CONNECTOR_START) ? i : iConnector + i;
                             if (bodyConnectorIndex < psShapeBody->connectors.size()) { localModelMatrix *= glm::translate(glm::vec3(psShapeBody->connectors[bodyConnectorIndex].xzy())); localHeightAboveTerrain += psShapeBody->connectors[bodyConnectorIndex].z; }
-                            localModelMatrix *= glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f));
+                            localModelMatrix *= glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f)); if (psDroid->asWeaps[i].nStat < asWeaponStats.size()) { WzString wid = asWeaponStats[psDroid->asWeaps[i].nStat].id; if (wid.startsWith("MainGun-")) { float bM = (wid == "MainGun-Cannon" || wid == "MainGun-Railgun") ? 1.30f : 1.55f; float bW = psShapeBody ? float(psShapeBody->max.x - psShapeBody->min.x) : 170.0f; localModelMatrix *= glm::scale(glm::vec3(bM * std::max<float>(1.0f, bW / 180.0f))); } }
                             const iIMDShape* psShape = WEAPON_MOUNT_IMD(psDroid, i) ? WEAPON_MOUNT_IMD(psDroid, i)->displayModel() : nullptr;
                             if (psShape) { if (pie_Draw3DShape(psShape, 0, colour, brightness, pieFlag, iPieData, localModelMatrix, viewMatrix, -localHeightAboveTerrain)) didDrawSomething = true; if (!psShape->connectors.empty()) { localModelMatrix *= glm::translate(glm::vec3(psShape->connectors[0].xzy())); localHeightAboveTerrain += psShape->connectors[0].z; } }
                             localModelMatrix *= glm::rotate(UNDEG(rot.pitch), glm::vec3(1.f, 0.f, 0.f));
@@ -841,7 +841,7 @@ if (pImd && pie_Draw3DShape(pImd, 0, colour, brightness, pieFlag, iPieData, epMa
 				localModelMatrix *= glm::translate(glm::vec3(psShapeBody->connectors[0].xzy()));
 				localHeightAboveTerrain += psShapeBody->connectors[0].z;
 
-				localModelMatrix *= glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f));
+				localModelMatrix *= glm::rotate(UNDEG(-rot.direction), glm::vec3(0.f, 1.f, 0.f)); if (psDroid->asWeaps[i].nStat < asWeaponStats.size()) { WzString wid = asWeaponStats[psDroid->asWeaps[i].nStat].id; if (wid.startsWith("MainGun-")) { float bM = (wid == "MainGun-Cannon" || wid == "MainGun-Railgun") ? 1.30f : 1.55f; float bW = psShapeBody ? float(psShapeBody->max.x - psShapeBody->min.x) : 170.0f; localModelMatrix *= glm::scale(glm::vec3(bM * std::max<float>(1.0f, bW / 180.0f))); } }
 				/* Draw it */
 				if (psMountShape)
 				{

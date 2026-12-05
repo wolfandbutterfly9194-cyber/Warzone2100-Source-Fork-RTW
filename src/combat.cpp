@@ -300,7 +300,7 @@ unsigned reloadTime = psWeap->lastFired + rawReload;
 	bool bVisibleAnyway = psTarget->player == selectedPlayer;
 
 	// see if we were lucky to hit the target
-	if (usaIsHeroGeneralObj(psAttacker)) { resultHitChance = 100; } bool isHit = usaIsHeroGeneralObj(psAttacker) ? true : (static_cast<int>(gameRand(100)) <= resultHitChance);
+	bool mgAlwaysHit = (psStats && psStats->id.startsWith("MainGun-")); if (usaIsHeroGeneralObj(psAttacker) || mgAlwaysHit) { resultHitChance = 100; } bool isHit = (usaIsHeroGeneralObj(psAttacker) || mgAlwaysHit) ? true : (static_cast<int>(gameRand(100)) <= resultHitChance);
 	if (isHit)
 	{
 		/* Kerrrbaaang !!!!! a hit */

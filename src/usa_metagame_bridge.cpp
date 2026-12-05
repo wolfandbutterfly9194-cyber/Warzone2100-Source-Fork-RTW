@@ -693,8 +693,20 @@ void spawnSimScavBatch(bool heavyHorde)
     int baseX = usaBeachheadLzX, baseY = usaBeachheadLzY;
     DROID* anchor = nullptr;
     for (DROID* d : apsDroidLists.at(0)) { if (d && !d->died) { anchor = d; baseX = map_coord(d->pos.x); baseY = map_coord(d->pos.y); break; } }
-    int spawnX = std::clamp(baseX + ((baseX < mapWidth / 2) ? 24 : -24), 8, mapWidth - 9);
-    int spawnY = std::clamp(baseY + ((baseY < mapHeight / 2) ? 18 : -18), 8, mapHeight - 9);
+    int spawnX = std::clamp(baseX + ((baseX < mapWidth / 2) ? 20 : -20), 8, mapWidth - 9);
+    int spawnY = std::clamp(baseY + ((baseY < mapHeight / 2) ? 16 : -16), 8, mapHeight - 9);
+    for (int rad = 0; rad < 20; ++rad) {
+        bool foundTile = false;
+        for (int dy = -rad; dy <= rad && !foundTile; ++dy) {
+            for (int dx = -rad; dx <= rad; ++dx) {
+                int tx = std::clamp(spawnX + dx, 8, mapWidth - 9);
+                int ty = std::clamp(spawnY + dy, 8, mapHeight - 9);
+                if (!fpathBlockingTile(tx, ty, PROPULSION_TYPE_WHEELED)) { spawnX = tx; spawnY = ty; foundTile = true; break; }
+            }
+        }
+        if (foundTile) break;
+    }
+    if (alliances[0][1] == ALLIANCE_FORMED) { alliances[0][1] = ALLIANCE_BROKEN; alliances[1][0] = ALLIANCE_BROKEN; }
     for (int i = 0; i < count; ++i)
     {
         const auto& sd = defs[(simSpawnSeq + i) % 6];

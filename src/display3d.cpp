@@ -2023,7 +2023,7 @@ void	renderProjectile(PROJECTILE *psCurr, const glm::mat4 &viewMatrix, const glm
 	const glm::mat4 modelMatrix_base =
 		glm::translate(glm::vec3(dv)) *
 		glm::rotate(UNDEG(-st.rot.direction), glm::vec3(0.f, 1.f, 0.f)) *
-		glm::rotate(UNDEG(st.rot.pitch), glm::vec3(1.f, 0.f, 0.f));
+		glm::rotate(UNDEG(st.rot.pitch), glm::vec3(1.f, 0.f, 0.f)) * glm::scale(glm::vec3(psStats->id.startsWith("MainGun-") ? 4.5f : 1.0f));
 
 	for (; pIMD != nullptr; pIMD = pIMD->next.get())
 	{
@@ -2041,7 +2041,7 @@ void	renderProjectile(PROJECTILE *psCurr, const glm::mat4 &viewMatrix, const glm
 			rollToCamera = true;
 			pitchToCamera = true;
 		}
-		if (pIMD->flags & iV_IMD_NO_ADDITIVE)
+		if (psStats->id.startsWith("MainGun-")) { additive = true; } else if (pIMD->flags & iV_IMD_NO_ADDITIVE)
 		{
 			additive = false;
 		}

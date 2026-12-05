@@ -1,3 +1,4 @@
+#include <physfs.h>
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -596,7 +597,34 @@ bool loadWeaponStats(WzConfig &ini)
 		ini.endGroup();
 	}
 
-	return true;
+	    {
+        struct MGSpec { const char* baseId; const char* id; const char* name; const char* gnPie; const char* trPie; const char* projPie; const char* explPie; unsigned dmg; unsigned range; unsigned rad; unsigned radDmg; };
+        const MGSpec mgSpecs[] = {
+            { "Cannon375mmMk1",      "MainGun-Cannon",  "*Titan Siege Cannon*",    "lev_mg_cannon.pie", "lev_tr_cannon.pie", "mg_proj_cannon.pie", "mg_expl_cannon.pie", 340,  1792, 320, 180 },
+            { "MG3Mk1",              "MainGun-HMG",     "*Vulcan Autocannon*",      "lev_mg_hmg.pie",    "lev_tr_hmg.pie",    "mg_proj_hmg.pie",    "mg_expl_hmg.pie",    52,   1472, 128, 30  },
+            { "Rocket-LtA-T",        "MainGun-Lancer",  "*Heavy Lance Battery*",    "lev_mg_lancer.pie", "lev_tr_lancer.pie", "mg_proj_lancer.pie", "mg_expl_cannon.pie", 290,  1792, 192, 110 },
+            { "Rocket-Pod",          "MainGun-Pod",     "*Salvo Rocket Battery*",   "lev_mg_pod.pie",    "lev_tr_pod.pie",    "mg_proj_pod.pie",    "mg_expl_pod.pie",    68,   1664, 192, 45  },
+            { "Flame2",              "MainGun-Flamer",  "*Hellfire Inferno Cannon*","lev_mg_flamer.pie", "lev_tr_flamer.pie", "mg_proj_flamer.pie", "mg_expl_hmg.pie",    115,  1024, 192, 75  },
+            { "Laser4-PlasmaCannon", "MainGun-Plasma",  "*Nova Plasma Cannon*",     "lev_mg_plasma.pie", "lev_tr_plasma.pie", "mg_proj_plasma.pie", "mg_expl_plasma.pie", 1150, 1920, 480, 950 },
+            { "RailGun3Mk1",         "MainGun-Railgun", "*Hyper-Gauss Railgun*",    "lev_mg_rail.pie",   "lev_tr_rail.pie",   "mg_proj_rail.pie",   "mg_expl_rail.pie",   780,  2560, 320, 380 }
+        };
+        PHYSFS_mount("data/mp", nullptr, 0); PHYSFS_mount("data/base", nullptr, 0); for (const auto& s : mgSpecs) {
+            int bIdx = getCompFromID(COMP_WEAPON, WzString::fromUtf8(s.baseId));
+            if (bIdx < 0 || getCompFromID(COMP_WEAPON, WzString::fromUtf8(s.id)) >= 0) continue;
+            WEAPON_STATS cp = asWeaponStats[bIdx];
+            cp.id = WzString::fromUtf8(s.id); cp.name = WzString::fromUtf8(s.name); cp.ref = STAT_WEAPON + asWeaponStats.size();
+            cp.base.damage = s.dmg; cp.base.maxRange = s.range; cp.base.hitChance = 100; cp.base.shortHitChance = 100; cp.fireOnMove = true; cp.base.shortRange = std::max<unsigned>(384, s.range / 2);
+            cp.base.radius = s.rad; cp.base.radiusDamage = s.radDmg;
+            if (s.baseId == std::string("MG3Mk1")) { if (iIMDBaseShape* hTr = modelGet(WzString::fromUtf8("FXCAmmo.PIE"))) cp.pInFlightGraphic = hTr; } if (s.baseId == std::string("Flame2")) { cp.base.periodicalDamage = 45; cp.base.periodicalDamageRadius = 192; cp.base.periodicalDamageTime = 40; }
+            for (int p = 0; p < MAX_PLAYERS; ++p) cp.upgrade[p] = cp.base;
+            // use vanilla pIMD scaled by chassis
+            // use vanilla pMountGraphic scaled by chassis
+            // use vanilla pInFlightGraphic
+            // use vanilla pTargetHitGraphic
+            asWeaponStats.push_back(std::move(cp));
+        }
+        for (auto& w : asWeaponStats) { lookupCompStatPtr[w.id] = &w; }
+    }return true;
 }
 
 bool loadBodyStats(WzConfig &ini)

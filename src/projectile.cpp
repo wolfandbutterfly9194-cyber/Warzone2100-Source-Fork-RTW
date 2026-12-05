@@ -510,6 +510,7 @@ static PROJECTILE* proj_SendProjectileAngledInternal(WEAPON* psWeap, SIMPLE_OBJE
 		proj.time = proj.prevSpacetime.time;
 
 		setProjectileSource(&proj, psAttacker);
+		if (psStats && psStats->id.startsWith("MainGun-")) { Vector3i fPos(proj.src.x, proj.src.z + 16, -proj.src.y); addEffect(&fPos, EFFECT_EXPLOSION, EXPLOSION_TYPE_SMALL, false, nullptr, 0, fireTime); for (int sp = 0; sp < 5; ++sp) { Vector3i mPos(proj.src.x + (sp - 2) * 18, proj.src.z + 14 + sp * 7, -(proj.src.y + (sp - 2) * 18)); effectGiveAuxVar(165); addEffect(&mPos, EFFECT_SMOKE, SMOKE_TYPE_BILLOW, false, nullptr, 0, fireTime); } }
 	}
 
 	if (psTarget)
@@ -977,6 +978,7 @@ static PROJECTILE* proj_InFlightFunc(PROJECTILE *psProj)
 		{
 			Spacetime st = interpolateObjectSpacetime(psProj, effectTime);
 			Vector3i posFlip = st.pos.xzy();
+			if (psStats->id.startsWith("MainGun-")) { Vector3i t1(posFlip.x, posFlip.y + 6, posFlip.z); effectGiveAuxVar(120); addEffect(&t1, EFFECT_SMOKE, SMOKE_TYPE_TRAIL, false, nullptr, 0, effectTime); Vector3i t2(posFlip.x + 10, posFlip.y + 10, posFlip.z + 10); effectGiveAuxVar(120); addEffect(&t2, EFFECT_SMOKE, SMOKE_TYPE_TRAIL, false, nullptr, 0, effectTime); }
 			switch (psStats->weaponSubClass)
 			{
 			case WSC_FLAME:
