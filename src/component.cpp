@@ -513,6 +513,29 @@ if (mainPropMask == 0) mainPropMask = 3;
 	glm::mat4 curPropMat = propMat;
 	if (psShBp && (psShBp->numExtraHulls > 0 || psShBp->hullVariant >= 1)) { int mbIdx = psDroid->asBits[COMP_BODY]; float wMul = 1.0f; if (mbIdx >= 0 && asBodyStats[mbIdx].pIMD && asBodyStats[mbIdx].pIMD->displayModel()) wMul = std::max<float>(0.85f, float(asBodyStats[mbIdx].pIMD->displayModel()->max.x - asBodyStats[mbIdx].pIMD->displayModel()->min.x) / 22.0f); float sideSpread = ((psShBp->hullVariant == 1) ? 6.8f : ((psShBp->hullVariant == 2) ? 11.2f : ((psShBp->hullVariant == 3) ? ((psShBp->bodyId == "Body13SUP") ? 14.2f : 12.2f) : 0.0f))) * wMul; float minHX = -sideSpread * -0.18f, maxHX = sideSpread * -0.18f, minHZ = 0.0f, maxHZ = 0.0f; for (int hIdx = 0; hIdx < std::min(4, psShBp->numExtraHulls); ++hIdx) { minHX = std::min<float>(minHX, psShBp->extraHulls[hIdx].offX); maxHX = std::max<float>(maxHX, psShBp->extraHulls[hIdx].offX); minHZ = std::min<float>(minHZ, psShBp->extraHulls[hIdx].offZ); maxHZ = std::max<float>(maxHZ, psShBp->extraHulls[hIdx].offZ); } float spanZ = (psShBp->hullVariant >= 2) ? 1.0f : (1.0f + (maxHZ - minHZ) / 40.0f); float midZ = (psShBp->hullVariant >= 2) ? 0.0f : ((minHZ + maxHZ) * 0.5f); float sideX = leftFirst ? minHX : maxHX; curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sideX, psShBp->propOffsetY, psShBp->propOffsetZ + midZ)) * glm::scale(glm::vec3(psShBp->propScaleX, psShBp->propScaleY, psShBp->propScaleZ * spanZ)); }
 	const iIMDBaseShape *psShapeProp = (leftFirst ? getLeftPropulsionIMD(psDroid) : getRightPropulsionIMD(psDroid));
+    {
+        int u6B = psDroid->asBits[COMP_BODY];
+        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+            bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
+            float sx = 3.15f, sy = 1.45f, sz = 3.10f;
+            if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(0.f, -4.0f, -4.0f)) * glm::scale(glm::vec3(sx, sy, sz));
+            } else {
+                float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+                for (const iIMDShape* imd = psShapeProp->displayModel(); imd != nullptr; imd = imd->next.get()) {
+                    for (const auto& pt : imd->points) {
+                        minX = std::min(minX, pt.x); maxX = std::max(maxX, pt.x);
+                        minZ = std::min(minZ, pt.z); maxZ = std::max(maxZ, pt.z);
+                    }
+                }
+                float midX = 0.0f;
+                float midZ = (minZ <= maxZ) ? ((minZ + maxZ) * 0.5f * sz) : 0.0f;
+                float sign = 0.0f;
+                float asymFix = (getLeftPropulsionIMD(psDroid) == getRightPropulsionIMD(psDroid)) ? 0.0f : (isLeftSide ? -28.0f : 28.0f);
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sign * 82.0f - midX + asymFix, -6.0f, -4.0f - midZ)) * glm::scale(glm::vec3(sx, sy, sz));
+            }
+        }
+    }
 	if (psShapeProp)
 	{
 		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, curPropMat, viewMatrix, -(psDroid->heightAboveMap)))
@@ -902,6 +925,52 @@ if (pie_Draw3DShape(mainBImd, 0, colour, brightness, pieFlag, iPieData, jMat, vi
                 curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sideX2, psShBp->propOffsetY, psShBp->propOffsetZ + midZ)) * glm::scale(glm::vec3(psShBp->propScaleX, psShBp->propScaleY, psShBp->propScaleZ * spanZ));
         }
         psShapeProp = (leftFirst ? getRightPropulsionIMD(psDroid) : getLeftPropulsionIMD(psDroid));
+    {
+        int u6B = psDroid->asBits[COMP_BODY];
+        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+            bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
+            float sx = 3.15f, sy = 1.45f, sz = 3.10f;
+            if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(0.f, -4.0f, -4.0f)) * glm::scale(glm::vec3(sx, sy, sz));
+            } else {
+                float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+                for (const iIMDShape* imd = psShapeProp->displayModel(); imd != nullptr; imd = imd->next.get()) {
+                    for (const auto& pt : imd->points) {
+                        minX = std::min(minX, pt.x); maxX = std::max(maxX, pt.x);
+                        minZ = std::min(minZ, pt.z); maxZ = std::max(maxZ, pt.z);
+                    }
+                }
+                float midX = 0.0f;
+                float midZ = (minZ <= maxZ) ? ((minZ + maxZ) * 0.5f * sz) : 0.0f;
+                float sign = 0.0f;
+                float asymFix = (getLeftPropulsionIMD(psDroid) == getRightPropulsionIMD(psDroid)) ? 0.0f : (isLeftSide ? -28.0f : 28.0f);
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sign * 82.0f - midX + asymFix, -6.0f, -4.0f - midZ)) * glm::scale(glm::vec3(sx, sy, sz));
+            }
+        }
+    }
+    {
+        int u6B = psDroid->asBits[COMP_BODY];
+        if (u6B >= 0 && asBodyStats[u6B].id == "BodyUltra6") { psShapeProp = nullptr; } if (false && psShapeProp) {
+            bool isLeftSide = (psShapeProp == getLeftPropulsionIMD(psDroid));
+            float sx = 3.15f, sy = 1.45f, sz = 3.10f;
+            if (psPropStats && psPropStats->propulsionType == PROPULSION_TYPE_HOVER) {
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(0.f, -4.0f, -4.0f)) * glm::scale(glm::vec3(sx, sy, sz));
+            } else {
+                float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+                for (const iIMDShape* imd = psShapeProp->displayModel(); imd != nullptr; imd = imd->next.get()) {
+                    for (const auto& pt : imd->points) {
+                        minX = std::min(minX, pt.x); maxX = std::max(maxX, pt.x);
+                        minZ = std::min(minZ, pt.z); maxZ = std::max(maxZ, pt.z);
+                    }
+                }
+                float midX = 0.0f;
+                float midZ = (minZ <= maxZ) ? ((minZ + maxZ) * 0.5f * sz) : 0.0f;
+                float sign = 0.0f;
+                float asymFix = (getLeftPropulsionIMD(psDroid) == getRightPropulsionIMD(psDroid)) ? 0.0f : (isLeftSide ? -28.0f : 28.0f);
+                curPropMat = modifiedModelMatrix * glm::translate(glm::vec3(sign * 82.0f - midX + asymFix, -6.0f, -4.0f - midZ)) * glm::scale(glm::vec3(sx, sy, sz));
+            }
+        }
+    }
 	if (psShapeProp)
 	{
 		if (pie_Draw3DShape(psShapeProp->displayModel(), 0, colour, brightness, pieFlag, iPieData, curPropMat, viewMatrix, -(psDroid->heightAboveMap)))

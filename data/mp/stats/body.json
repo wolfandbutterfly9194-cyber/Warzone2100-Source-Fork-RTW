@@ -1165,5 +1165,47 @@
                          "size":  "HEAVY",
                          "weaponSlots":  2,
                          "weight":  4500
-                     }
+                     },
+    "BodyUltra6":  {
+                       "armourHeat":  48,
+                       "armourKinetic":  55,
+                       "buildPoints":  1800,
+                       "buildPower":  650,
+                       "class":  "Droids",
+                       "designable":  true,
+                       "hitpoints":  2600,
+                       "id":  "BodyUltra6",
+                       "model":  "drhbod_ultra6.pie",
+                       "name":  "*Leviathan Ultra-Heavy*",
+                       "powerOutput":  95000,
+                       "propulsionExtraModels":  {
+                                                     "HalfTrack":  {
+                                                                       "left":  "prshtr4.pie"
+                                                                   },
+                                                     "Helicopter":  {
+                                                                        "left":  "prsheli1.pie",
+                                                                        "moving":  "fxheli12.pie",
+                                                                        "still":  "superheavyheli_rotor_stationary.pie"
+                                                                    },
+                                                     "Naval":  {
+                                                                   "left":  "prhnaval1.pie"
+                                                               },
+                                                     "V-Tol":  {
+                                                                   "left":  "prsvtl1.pie",
+                                                                   "moving":  "fxvtl12.pie"
+                                                               },
+                                                     "hover01":  {
+                                                                     "left":  "prshov1.pie"
+                                                                 },
+                                                     "tracked01":  {
+                                                                       "left":  "prstrk4.pie"
+                                                                   },
+                                                     "wheeled01":  {
+                                                                       "left":  "prswhl1.pie"
+                                                                   }
+                                                 },
+                       "size":  "HEAVY",
+                       "weaponSlots":  6,
+                       "weight":  1800
+                   }
 }

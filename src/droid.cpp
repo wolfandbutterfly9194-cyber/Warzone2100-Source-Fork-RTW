@@ -1787,6 +1787,7 @@ static UDWORD calcDroidBaseBody(DROID *psDroid)
 /* Calculate the base speed of a droid from it's template */
 UDWORD calcDroidBaseSpeed(const DROID_TEMPLATE *psTemplate, UDWORD weight, UBYTE player)
 {
+	if (psTemplate && psTemplate->getBodyStats() && psTemplate->getBodyStats()->id == "BodyUltra6") { return 175; }
 	unsigned speed = asPropulsionTypes[psTemplate->getPropulsionStats()->propulsionType].powerRatioMult *
 				 bodyPower(*psTemplate->getBodyStats(), player) / MAX(1, weight);
 
