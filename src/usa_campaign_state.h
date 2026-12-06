@@ -117,7 +117,8 @@ struct UsaGeneralState
     int ptsHp = 0, ptsArmor = 0, ptsDamage = 0, ptsRange = 0, ptsRof = 0, ptsSpeed = 0;
     int nextItemUid = 1;
     std::vector<AvatarWeaponItem> weaponInventory;
-    int equippedSlotUid[3] = { 0, 0, 0 };
+    int equippedSlotUid[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    std::string equippedMainGunId = "";
 };
 
 struct UsaCampaignState
@@ -168,12 +169,13 @@ float usaGetHeroSalvoCooldownSec(uint32_t nowMs);
 void usaActivateHeroSalvo(uint32_t nowMs);
 float usaGetHeroRepairCooldownSec(uint32_t nowMs);
 void usaTriggerHeroRepairCooldown(uint32_t nowMs);
-extern bool bUsaTacOpsMode;
+extern bool bUsaTacOpsMode; extern bool gUsaShowTacOpsCompletionScreen;
 extern int usaTacOpsTier;
 void usaGrantTacOpsCompletionDrop(int tier);
 void usaClearTacOpsSessionDrops();
 const std::vector<AvatarWeaponItem>& usaGetTacOpsSessionDrops();
 const AvatarWeaponItem* usaGetEquippedAvatarSlotItem(int slotIdx);
+int usaGetAvatarTurretCapacity();
 AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure);
 void usaTryDropTacOpsLoot(int victimMaxHp, bool isStructure);
 std::string usaGetLastLootToast(uint32_t nowMs);

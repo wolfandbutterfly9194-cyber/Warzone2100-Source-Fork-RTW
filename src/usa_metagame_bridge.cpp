@@ -1,4 +1,4 @@
-#include <array>
+﻿#include <array>
 #include "projectile.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -767,7 +767,7 @@ bool usaHandleCustomBattleEnd(bool won)
     if (!bUsaSessionActive) return false;
     UsaCampaignState& camp = getUsaCampaignState();
     extern bool bUsaSimulatorFromOverworld;
-    extern bool gUsaShowTacOpsCompletionScreen;
+    
 
     if (bUsaSimulatorMode)
     {
@@ -840,11 +840,18 @@ bool usaHandleCustomBattleEnd(bool won)
     }
 
     camp.saveToPhysfs();
-    bUsaTacOpsMode = false;
     bUsaSimulatorFromOverworld = false;
     bUsaGeneralDesignMode = false;
     usaOverworldDesignMode = UsaOverworldDesignMode::NONE;
     gUsaShowTacOpsCompletionScreen = true;
+    if (bUsaTacOpsMode && won) {
+        if (psWScreen != nullptr) {
+            if (widgGetFromID(psWScreen, 91598) != nullptr) widgDelete(psWScreen, 91598);
+            if (widgGetFromID(psWScreen, 91599) != nullptr) widgDelete(psWScreen, 91599);
+        }
+        return true;
+    }
+    bUsaTacOpsMode = false;
     leaveSimulatorArena();
     return true;
 }
@@ -1159,6 +1166,106 @@ void updateUsaInGameHud()
         }
         return;
     }
+    auto usaAvatarNukeAllEnemies = []() {
+        std::vector<DROID*> enemyDroids;
+        std::vector<STRUCTURE*> enemyStructs;
+        for (int p = 1; p < MAX_PLAYERS; ++p) {
+            for (DROID* d : apsDroidLists.at(p)) {
+                if (d && !d->died) enemyDroids.push_back(d);
+            }
+            for (STRUCTURE* s : apsStructLists.at(p)) {
+                if (s && !s->died) enemyStructs.push_back(s);
+            }
+        }
+        for (DROID* d : enemyDroids) {
+            if (d && !d->died) destroyDroid(d, gameTime);
+        }
+        for (STRUCTURE* s : enemyStructs) {
+            if (s && !s->died) destroyStruct(s, gameTime);
+        }
+        if (bUsaTacOpsMode) {
+            extern bool usaHandleCustomBattleEnd(bool won);
+            usaHandleCustomBattleEnd(true);
+        }
+    };
+    if ((bUsaTacOpsMode || bUsaSessionActive || bUsaSimulatorMode) && (keyDown(KEY_LCTRL) || keyDown(KEY_RCTRL)) && keyPressed(KEY_K))
+    {
+        usaAvatarNukeAllEnemies();
+    }
+    
+    if (bUsaTacOpsMode && gUsaShowTacOpsCompletionScreen)
+    {
+        int sw = static_cast<int>(screenWidth), sh = static_cast<int>(screenHeight);
+        float sx = static_cast<float>(sw) / 1360.0f, sy = static_cast<float>(sh) / 768.0f;
+        int mx = mouseX(), my = mouseY();
+        pie_UniTransBoxFill(0, 0, sw, sh, pal_RGBA(4, 8, 14, 200));
+        int dw = static_cast<int>(1060 * sx), dh = static_cast<int>(610 * sy);
+        int dx0 = (sw - dw) / 2, dy0 = static_cast<int>(78 * sy);
+        pie_UniTransBoxFill(dx0, dy0, dx0 + dw, dy0 + dh, pal_RGBA(10, 18, 32, 252));
+        iV_Box(dx0, dy0, dx0 + dw, dy0 + dh, pal_RGBA(95, 235, 160, 255));
+
+        const auto& camp = getUsaCampaignState();
+        iV_SetTextColour(pal_RGBA(110, 250, 175, 255));
+        std::string title = camp.lastBattleTitle.empty() ? "OPERATION SUCCEEDED  //  MISSION DEBRIEFING" : camp.lastBattleTitle;
+        iV_DrawText(title.c_str(), static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 30 * sy), font_large);
+
+        iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+        std::string sub = camp.lastBattleSubtitle.empty()
+            ? ("REWARDS: +" + std::to_string(camp.lastOpPowerGained) + " PWR  |  +" + std::to_string(camp.lastOpTechScrapGained) + " TECH SCRAP")
+            : camp.lastBattleSubtitle;
+        iV_DrawText(sub.c_str(), static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 58 * sy), font_regular);
+
+        iV_SetTextColour(pal_RGBA(130, 225, 255, 255));
+        iV_DrawText("RECOVERED ARMAMENTS & LOOT DROPS:", static_cast<float>(dx0 + 24 * sx), static_cast<float>(dy0 + 92 * sy), font_regular);
+
+        const auto& drops = usaGetTacOpsSessionDrops();
+        for (size_t i = 0; i < drops.size() && i < 5; ++i) {
+            const auto& it = drops[i];
+            int cy = dy0 + static_cast<int>((108 + i * 84) * sy), ch = static_cast<int>(76 * sy), cw = dw - static_cast<int>(48 * sx);
+            PIELIGHT rc = (it.rarity == AvatarWeaponRarity::LEGENDARY) ? pal_RGBA(255, 195, 55, 255)
+                        : ((it.rarity == AvatarWeaponRarity::EPIC) ? pal_RGBA(195, 105, 255, 255)
+                        : ((it.rarity == AvatarWeaponRarity::RARE) ? pal_RGBA(80, 175, 255, 255)
+                        : ((it.rarity == AvatarWeaponRarity::UNCOMMON) ? pal_RGBA(85, 235, 125, 255) : pal_RGBA(165, 195, 230, 255))));
+            pie_UniTransBoxFill(dx0 + static_cast<int>(24 * sx), cy, dx0 + static_cast<int>(24 * sx) + cw, cy + ch, pal_RGBA(16, 26, 44, 248));
+            iV_Box(dx0 + static_cast<int>(24 * sx), cy, dx0 + static_cast<int>(24 * sx) + cw, cy + ch, rc);
+            iV_SetTextColour(rc);
+            iV_DrawText((std::string("[") + usaGetRarityName(it.rarity) + "] " + it.displayName).c_str(), static_cast<float>(dx0 + 38 * sx), static_cast<float>(cy + 24 * sy), font_regular);
+            std::string st;
+            if (it.bonusDamagePct > 0) st += "+" + std::to_string(it.bonusDamagePct) + "% DMG  ";
+            if (it.bonusRofPct > 0) st += "+" + std::to_string(it.bonusRofPct) + "% ROF  ";
+            if (it.bonusArmorPenPct > 0) st += "+" + std::to_string(it.bonusArmorPenPct) + "% PEN  ";
+            if (it.bonusRangePct > 0) st += "+" + std::to_string(it.bonusRangePct) + "% RNG  ";
+            if (it.bonusRotPct > 0) st += "+" + std::to_string(it.bonusRotPct) + "% ROT";
+            if (st.empty()) st = "STANDARD FACTORY SPEC";
+            iV_SetTextColour(WZCOL_WHITE);
+            iV_DrawText(st.c_str(), static_cast<float>(dx0 + 38 * sx), static_cast<float>(cy + 46 * sy), font_regular);
+            if (it.affix != AvatarWeaponAffix::NONE) {
+                iV_SetTextColour(pal_RGBA(255, 220, 110, 255));
+                iV_DrawText((std::string("SPECIAL AFFIX: ") + usaGetAffixName(it.affix)).c_str(), static_cast<float>(dx0 + 38 * sx), static_cast<float>(cy + 66 * sy), font_regular);
+            }
+        }
+
+        int btnX = dx0 + dw - static_cast<int>(255 * sx), btnY = dy0 + dh - static_cast<int>(56 * sy);
+        int btnW = static_cast<int>(235 * sx), btnH = static_cast<int>(40 * sy);
+        bool hov = (mx >= btnX && mx <= btnX + btnW && my >= btnY && my <= btnY + btnH);
+        pie_UniTransBoxFill(btnX, btnY, btnX + btnW, btnY + btnH, hov ? pal_RGBA(34, 122, 82, 255) : pal_RGBA(24, 92, 60, 255));
+        iV_Box(btnX, btnY, btnX + btnW, btnY + btnH, pal_RGBA(95, 235, 160, 255));
+        iV_SetTextColour(WZCOL_WHITE);
+        iV_DrawText("RETURN TO WORLD MAP", static_cast<float>(btnX + 24 * sx), static_cast<float>(btnY + 25 * sy), font_regular);
+
+        if ((hov && mousePressed(MOUSE_LMB)) || keyPressed(KEY_RETURN)) {
+            extern bool bUsaReturnToEditorAfterSim, bUsaSimulatorFromOverworld, bUsaSimulatorMode, bUsaPrebattle;
+            gUsaShowTacOpsCompletionScreen = false;
+            bUsaTacOpsMode = false;
+            getUsaCampaignState().saveToPhysfs();
+            leaveSimulatorArena();
+            bUsaReturnToEditorAfterSim = false;
+            bUsaSimulatorFromOverworld = false;
+            bUsaSimulatorMode = false;
+            bUsaPrebattle = true;
+        }
+        return;
+    }
     if (bUsaTacOpsMode && psWScreen != nullptr && psWScreen->psForm != nullptr)
     {
         static bool tacHudAttached = false;
@@ -1166,6 +1273,14 @@ void updateUsaInGameHud()
         if (!tacHudAttached)
         {
             tacHudAttached = true;
+            W_BUTINIT nb; nb.formID = 0; nb.id = 91598;
+            nb.x = static_cast<SWORD>(std::max(10, static_cast<int>(screenWidth) - 455)); nb.y = 10; nb.width = 215; nb.height = 30;
+            nb.pText = "[TEST] NUKE ALL ENEMIES";
+            if (W_BUTTON* nbtn = widgAddButton(psWScreen, &nb)) {
+                nbtn->addOnClickHandler([usaAvatarNukeAllEnemies](W_BUTTON&) {
+                    usaAvatarNukeAllEnemies();
+                });
+            }
             W_BUTINIT eb; eb.formID = 0; eb.id = 91599;
             eb.x = static_cast<SWORD>(std::max(10, static_cast<int>(screenWidth) - 230)); eb.y = 10; eb.width = 215; eb.height = 30;
             eb.pText = "EXTRACT TO WORLD MAP";
@@ -1521,7 +1636,7 @@ void updateUsaInGameHud()
             {
                 tacOpsTransportLanded = false;
                 bUsaTacOpsMode = false;
-                extern bool gUsaShowTacOpsCompletionScreen;
+                
                 gUsaShowTacOpsCompletionScreen = true;
                 leaveSimulatorArena();
             }

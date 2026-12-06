@@ -1,4 +1,4 @@
-#include <physfs.h>
+﻿#include <physfs.h>
 #include "display.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -283,13 +283,16 @@ void usaApplyNativeBattleSetup()
             if (gp >= 0) tmpl->asParts[COMP_PROPULSION] = gp;
         }
         int wc = 0;
-        int numSlots = hasGarageBp ? std::min<int>(MAX_WEAPONS, std::max(1, avBp.numTurrets)) : 3;
+        int capSlots = usaGetAvatarTurretCapacity();
+        int numSlots = std::min<int>(MAX_WEAPONS, std::max(capSlots, hasGarageBp ? avBp.numTurrets : 6));
         for (int sl = 0; sl < numSlots; ++sl) {
-            std::string wId;
-            if (sl < 3) {
-                if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) wId = eq->weaponId;
+            std::string wId = (hasGarageBp && sl < 12) ? avBp.turrets[sl].weaponId : "";
+            if (sl == 0 && !camp.general.equippedMainGunId.empty()) {
+                wId = camp.general.equippedMainGunId;
             }
-            if (wId.empty() && hasGarageBp && sl < 12) wId = avBp.turrets[sl].weaponId;
+            if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) {
+                if (!eq->weaponId.empty()) wId = eq->weaponId;
+            }
             if (!wId.empty()) {
                 int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(wId));
                 if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; }
@@ -805,13 +808,16 @@ void usaExportSessionResults(bool playerWon)
             if (gp >= 0) tmpl->asParts[COMP_PROPULSION] = gp;
         }
         int wc = 0;
-        int numSlots = hasGarageBp ? std::min<int>(MAX_WEAPONS, std::max(1, avBp.numTurrets)) : 3;
+        int capSlots = usaGetAvatarTurretCapacity();
+        int numSlots = std::min<int>(MAX_WEAPONS, std::max(capSlots, hasGarageBp ? avBp.numTurrets : 6));
         for (int sl = 0; sl < numSlots; ++sl) {
-            std::string wId;
-            if (sl < 3) {
-                if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) wId = eq->weaponId;
+            std::string wId = (hasGarageBp && sl < 12) ? avBp.turrets[sl].weaponId : "";
+            if (sl == 0 && !camp.general.equippedMainGunId.empty()) {
+                wId = camp.general.equippedMainGunId;
             }
-            if (wId.empty() && hasGarageBp && sl < 12) wId = avBp.turrets[sl].weaponId;
+            if (const AvatarWeaponItem* eq = usaGetEquippedAvatarSlotItem(sl)) {
+                if (!eq->weaponId.empty()) wId = eq->weaponId;
+            }
             if (!wId.empty()) {
                 int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(wId));
                 if (wi >= 0 && wc < MAX_WEAPONS) { *(tmpl->asWeaps + wc) = wi; wc++; }

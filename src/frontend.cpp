@@ -1,4 +1,4 @@
-#include "usa_unit_editor.h"
+﻿#include "usa_unit_editor.h"
 #include "usa_map_gen.h"
 #pragma warning(disable : 4505)
 #include "usa_metagame_bridge.h"
@@ -219,7 +219,7 @@ bUsaSimulatorFromOverworld = false;
 addBackdrop();
 addTopForm(false);
 addBottomForm();
-addTextButton(FRONTEND_NEWGAME, FRONTEND_POS3X, FRONTEND_POS3Y, _("Unit Designer 2.0"), WBUT_TXTCENTRE);
+addTextButton(FRONTEND_NEWGAME, FRONTEND_POS3X, FRONTEND_POS3Y, _("Main Force Design"), WBUT_TXTCENTRE);
 addTextButton(FRONTEND_CMDEDITOR, FRONTEND_POS4X, FRONTEND_POS4Y, _("Avatar Garage"), WBUT_TXTCENTRE);
 addTextButton(FRONTEND_BOTFORM + 55, FRONTEND_POS5X, FRONTEND_POS5Y, _("Mapgen"), WBUT_TXTCENTRE);
 addSideText(FRONTEND_SIDETEXT, FRONTEND_SIDEX, FRONTEND_SIDEY, _("EDITOR SUITE"));
@@ -314,15 +314,22 @@ bool runTitleMenu()
 		bUsaPrebattle = true;
 	}
 
-    extern bool bUsaReturnToEditorAfterSim, bUsaSimulatorWasCommandAvatar, bUsaSimulatorFromOverworld, bUsaSimulatorMode, bUsaStripVanillaLobby;
+    extern bool bUsaReturnToEditorAfterSim, bUsaSimulatorWasCommandAvatar, bUsaSimulatorFromOverworld, bUsaSimulatorMode, bUsaStripVanillaLobby, gUsaShowTacOpsCompletionScreen;
+    if (gUsaShowTacOpsCompletionScreen) {
+        bUsaReturnToEditorAfterSim = false;
+        bUsaSimulatorMode = false;
+        bUsaStripVanillaLobby = false;
+        bUsaPrebattle = true;
+    }
     if (bUsaReturnToEditorAfterSim) {
         bUsaSimulatorMode = false;
         bUsaStripVanillaLobby = false;
         if (bUsaSimulatorFromOverworld) {
+            extern bool bUsaSimulatorWasCommandLoot, bUsaSimulatorWasMainForce;
             bUsaReturnToEditorAfterSim = false;
             bUsaSimulatorWasCommandAvatar = false;
             bUsaPrebattle = true;
-            usaOpenCommandUnitEditor();
+            if (bUsaSimulatorWasCommandLoot) { usaOpenCommandLootEditor(); } else if (bUsaSimulatorWasMainForce) { usaOpenUnitEditor(); } else { usaOpenCommandUnitEditor(); }
         } else {
             bUsaPrebattle = false;
             changeTitleMode(EDITORSUITE);

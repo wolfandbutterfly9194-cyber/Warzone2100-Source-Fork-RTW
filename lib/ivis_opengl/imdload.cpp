@@ -1,4 +1,4 @@
-#include <fstream>
+﻿#include <fstream>
 /*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
@@ -67,19 +67,6 @@ static size_t modelTextureLoadingFailures = 0;
 
 static std::unique_ptr<iIMDShape> iV_ProcessIMD(const WzString &filename, const char **ppFileData, const char *FileDataEnd, bool skipGPUData, bool skipDuplicateLoadChecks = false);
 static bool _imd_load_level_textures(const iIMDShape& s, size_t tilesetIdx, iIMDShapeTextures& output);
-static bool readDiskPieFallback(const WzString &relPath, std::string &outBuf)
-{
-    std::string rel = relPath.toUtf8();
-    const char* roots[] = { "data/mp/", "data/base/", "../data/mp/", "../data/base/", "../../data/mp/", "../../data/base/", "../../../data/mp/", "../../../data/base/" };
-    for (const char* r : roots) {
-        std::ifstream f(std::string(r) + rel, std::ios::binary);
-        if (f.is_open()) {
-            outBuf.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            return !outBuf.empty();
-        }
-    }
-    return false;
-}
 static bool readDiskPieFallback(const WzString &relPath, std::string &outBuf)
 {
     std::string rel = relPath.toUtf8();
@@ -366,32 +353,6 @@ void enumerateLoadedModels(const std::function<void (const std::string& modelNam
 	}
 }
 
-static bool readDiskPieFallback(const WzString &relPath, std::string &outBuf)
-{
-    std::string rel = relPath.toUtf8();
-    const char* roots[] = { "data/mp/", "data/base/", "../data/mp/", "../data/base/", "../../data/mp/", "../../data/base/", "../../../data/mp/", "../../../data/base/" };
-    for (const char* r : roots) {
-        std::ifstream f(std::string(r) + rel, std::ios::binary);
-        if (f.is_open()) {
-            outBuf.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            return !outBuf.empty();
-        }
-    }
-    return false;
-}
-static bool readDiskPieFallback(const WzString &relPath, std::string &outBuf)
-{
-    std::string rel = relPath.toUtf8();
-    const char* roots[] = { "data/mp/", "data/base/", "../data/mp/", "../data/base/", "../../data/mp/", "../../data/base/", "../../../data/mp/", "../../../data/base/" };
-    for (const char* r : roots) {
-        std::ifstream f(std::string(r) + rel, std::ios::binary);
-        if (f.is_open()) {
-            outBuf.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-            return !outBuf.empty();
-        }
-    }
-    return false;
-}
 static std::unique_ptr<iIMDShape> tryLoadDisplayModelInternal(const WzString &path, const WzString &filename, bool skipGPUupload, bool skipDuplicateLoadChecks)
 {
 	std::string diskBuf; if (!PHYSFS_exists(path + filename) && readDiskPieFallback(path + filename, diskBuf)) { const char *pS = diskBuf.data(); const char *pE = diskBuf.data() + diskBuf.size(); return iV_ProcessIMD(filename, &pS, pE, skipGPUupload, skipDuplicateLoadChecks); } if (PHYSFS_exists(path + filename))

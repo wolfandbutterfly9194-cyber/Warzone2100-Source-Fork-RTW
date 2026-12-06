@@ -19,7 +19,7 @@ struct SuperHeavyBlueprint {
     int numExtraProps = 0;
     ExtraPropSlot extraProps[4];
 };
-void usaOpenUnitEditor(); void usaOpenCommandUnitEditor(); void usaCloseUnitEditor(); bool usaIsUnitEditorOpen();
+void usaOpenUnitEditor(); void usaOpenCommandUnitEditor(); void usaOpenCommandLootEditor(); std::string usaCycleCommandAvatar(int delta, int* outIdx = nullptr, int* outTotal = nullptr); void usaCloseUnitEditor(); bool usaIsUnitEditorOpen();
 void usaUpdateAndDrawUnitEditor(); bool usaHandleUnitEditorClick(int mx, int my, bool rightClick = false);
 const std::vector<SuperHeavyBlueprint>& usaGetSuperHeavyBlueprints();
 const SuperHeavyBlueprint* usaFindSuperHeavyByName(const std::string& name);

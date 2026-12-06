@@ -1,4 +1,4 @@
-/*
+﻿/*
 	This file is part of Warzone 2100.
 	Copyright (C) 1999-2004  Eidos Interactive
 	Copyright (C) 2005-2020  Warzone 2100 Project
@@ -476,7 +476,7 @@ if (psProjectile != nullptr && usaIsHeroGeneralObj(psProjectile->psSource)) {
     const AvatarWeaponItem* eq = nullptr;
     if (psProjectile->psWStats) {
         std::string wid = psProjectile->psWStats->id.toUtf8();
-        for (int sl = 0; sl < 3; ++sl) { if (const AvatarWeaponItem* cand = usaGetEquippedAvatarSlotItem(sl)) { if (cand->weaponId == wid) { eq = cand; break; } } }
+        for (int sl = 0; sl < 12; ++sl) { if (const AvatarWeaponItem* cand = usaGetEquippedAvatarSlotItem(sl)) { if (cand->weaponId == wid) { eq = cand; break; } } }
     }
     float dmgMult = 1.0f + 0.06f * getUsaCampaignState().general.ptsDamage + (eq ? (eq->bonusDamagePct / 100.0f) : 0.0f);
     if (eq && eq->affix == AvatarWeaponAffix::HIGH_EXPLOSIVE) dmgMult += 0.40f;

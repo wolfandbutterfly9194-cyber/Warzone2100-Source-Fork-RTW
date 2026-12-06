@@ -1,4 +1,5 @@
-﻿#include <chrono>
+﻿#include "usa_unit_editor.h"
+#include <chrono>
 #include "usa_campaign_state.h"
 #include "lib/framework/frame.h"
 #include "lib/framework/physfs_ext.h"
@@ -230,7 +231,7 @@ bool usaPointInPolygon(const UsaVec2& p, const std::vector<UsaVec2>& poly)
 void UsaCampaignState::initDefault()
 {
     playerFactionName = "The Project"; playerColorIndex = 0; campaignConfigured = false; turn = 1; power = 1200; selectedIndex = 0; activeTargetIndex = -1;
-    invadedThisTurn = false; activeSessionIsBaseMode = false; activeSessionIsDefense = false;
+    invadedThisTurn = false; activeSessionIsBaseMode = false; activeSessionIsDefense = false; techScrap = 0; squad.clear(); invasionLoadout.clear(); general = UsaGeneralState();
     states = buildContinentalUSA();
     techs = {
         { "MG_DMG",  "Twin Machinegun Ammo (+25% Kinetic)", 350, false, "R-Wpn-MG-Damage02" },
@@ -267,7 +268,9 @@ bool UsaCampaignState::saveToPhysfs() const
     out << "HERO_PROGRESSION " << general.heroLevel << " " << general.heroXp << " " << general.statPoints << " "
         << general.ptsHp << " " << general.ptsArmor << " " << general.ptsDamage << " "
         << general.ptsRange << " " << general.ptsRof << " " << general.ptsSpeed << "\n";
-    out << "AVATAR_EQUIP " << general.equippedSlotUid[0] << " " << general.equippedSlotUid[1] << " " << general.equippedSlotUid[2] << " " << general.nextItemUid << "\n";
+    out << "AVATAR_EQUIP12 " << general.nextItemUid << " " << (general.equippedMainGunId.empty() ? "NONE" : general.equippedMainGunId);
+    for (int sl = 0; sl < 12; ++sl) out << " " << general.equippedSlotUid[sl];
+    out << "\n";
     for (const auto& it : general.weaponInventory)
     {
         std::string safeNm = it.displayName; for (char& c : safeNm) if (c == ' ') c = '_';
@@ -301,7 +304,7 @@ bool UsaCampaignState::loadFromPhysfs()
     PHYSFS_readBytes(f, content.data(), static_cast<PHYSFS_uint64>(len));
     PHYSFS_close(f);
 
-    squad.clear(); general.variants.clear(); general.weaponInventory.clear(); general.equippedSlotUid[0] = general.equippedSlotUid[1] = general.equippedSlotUid[2] = 0;
+    squad.clear(); general.variants.clear(); general.weaponInventory.clear(); for (int sl = 0; sl < 12; ++sl) general.equippedSlotUid[sl] = 0; general.equippedMainGunId.clear();
     std::istringstream in(content);
     std::string tag;
     while (in >> tag)
@@ -326,6 +329,13 @@ bool UsaCampaignState::loadFromPhysfs()
         else if (tag == "AVATAR_EQUIP")
         {
             in >> general.equippedSlotUid[0] >> general.equippedSlotUid[1] >> general.equippedSlotUid[2] >> general.nextItemUid;
+        }
+        else if (tag == "AVATAR_EQUIP12")
+        {
+            std::string mg;
+            in >> general.nextItemUid >> mg;
+            general.equippedMainGunId = (mg == "NONE") ? "" : mg;
+            for (int sl = 0; sl < 12; ++sl) in >> general.equippedSlotUid[sl];
         }
         else if (tag == "AVATAR_ITEM")
         {
@@ -405,12 +415,29 @@ const char* usaGetAffixName(AvatarWeaponAffix a) {
     switch (a) { case AvatarWeaponAffix::HIGH_EXPLOSIVE: return "HIGH EXPLOSIVE"; case AvatarWeaponAffix::INCENDIARY: return "INCENDIARY"; case AvatarWeaponAffix::ELECTRICAL: return "ELECTRICAL"; case AvatarWeaponAffix::DOUBLE_SHOT: return "DOUBLE SHOT"; default: return "NONE"; }
 }
 const AvatarWeaponItem* usaGetEquippedAvatarSlotItem(int slotIdx) {
-    if (slotIdx < 0 || slotIdx >= 3) return nullptr;
+    if (slotIdx < 0 || slotIdx >= 12) return nullptr;
     const auto& g = getUsaCampaignState().general;
     int uid = g.equippedSlotUid[slotIdx];
     if (uid <= 0) return nullptr;
     for (const auto& it : g.weaponInventory) if (it.uid == uid) return &it;
     return nullptr;
+}
+int usaGetAvatarTurretCapacity() {
+    SuperHeavyBlueprint avBp;
+    if (usaLoadCommandAvatarBlueprint(avBp)) {
+        if (avBp.hullVariant >= 3 || avBp.numTurrets > 6
+            || avBp.name.find("Strider") != std::string::npos || avBp.name.find("STRIDER") != std::string::npos
+            || avBp.bodyId.find("Strider") != std::string::npos) {
+            return 12;
+        }
+    }
+    const auto& g = getUsaCampaignState().general;
+    for (const auto& up : g.upgrades) {
+        if ((up.id.find("strider") != std::string::npos || up.label.find("Strider") != std::string::npos || up.label.find("STRIDER") != std::string::npos) && up.level > 0) {
+            return 12;
+        }
+    }
+    return 6;
 }
 AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure) {
     struct PoolEntry { const char* id; const char* name; int cat; };
@@ -422,7 +449,16 @@ AvatarWeaponItem usaRollTacOpsWeaponDrop(int victimMaxHp, bool isStructure) {
         { "Laser3BEAMMk1", "Flashlight Pulse Laser", 4 }, { "Laser2PULSEMk1", "Pulse Laser", 4 }, { "HeavyLaser", "Heavy Laser", 4 },
         { "Flame1Mk1", "Flamer", 5 }, { "Flame2", "Inferno", 5 }, { "Mortar1Mk1", "Mortar", 5 }, { "Mortar2Mk1", "Bombard", 5 }
     };
-    const auto& pick = kPool[nextLootRand() % (sizeof(kPool) / sizeof(kPool[0]))];
+    static const PoolEntry kMainGunPool[] = {
+        { "MainGun-HMG", "Vulcan Autocannon", 6 }, { "MainGun-Cannon", "Titan Siege Cannon", 6 },
+        { "MainGun-Lancer", "Heavy Lance Battery", 6 }, { "MainGun-Pod", "Salvo Rocket Battery", 6 },
+        { "MainGun-Flamer", "Hellfire Inferno Cannon", 6 }, { "MainGun-Railgun", "Hyper-Gauss Railgun", 6 },
+        { "MainGun-Plasma", "Nova Plasma Cannon", 6 }
+    };
+    bool isRareMainGun = ((nextLootRand() % 100) < 10);
+    const auto& pick = isRareMainGun
+        ? kMainGunPool[nextLootRand() % (sizeof(kMainGunPool) / sizeof(kMainGunPool[0]))]
+        : kPool[nextLootRand() % (sizeof(kPool) / sizeof(kPool[0]))];
     // Ever-decreasing rarity percentages: Common 48%, Uncommon 27%, Rare 15%, Epic 7%, Legendary 3%
     int roll = static_cast<int>(nextLootRand() % 1000);
     AvatarWeaponRarity rar = AvatarWeaponRarity::COMMON;
