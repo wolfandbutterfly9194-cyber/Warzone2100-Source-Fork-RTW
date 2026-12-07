@@ -38,6 +38,26 @@
                                      ],
                          "width":  1
                      },
+        "ScavMatterPrinter":  {
+                              "armour":  12,
+                              "breadth":  3,
+                              "buildPoints":  450,
+                              "buildPower":  100,
+                              "height":  3,
+                              "hitpoints":  2200,
+                              "id":  "ScavMatterPrinter",
+                              "moduleProductionPoints":  20,
+                              "name":  "*Jerry-Rigged Matter Printer*",
+                              "productionPoints":  30,
+                              "resistance":  200,
+                              "strength":  "HARD",
+                              "structureModel":  [
+                                                     "scav_matter_printer.pie"
+                                                 ],
+                              "thermal":  10,
+                              "type":  "GENERIC",
+                              "width":  3
+                          },
     "A0BaBaFactory":  {
                           "armour":  5,
                           "breadth":  1,

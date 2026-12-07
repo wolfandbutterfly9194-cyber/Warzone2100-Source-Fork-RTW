@@ -1671,7 +1671,7 @@ static void renderConstructionEffect(const EFFECT *psEffect, const glm::mat4 &vi
 	size = MIN(2.f * translucency / 100.f, .90f);
 	modelMatrix *= glm::scale(glm::vec3(size));
 
-	pie_Draw3DShape(psEffect->imd, psEffect->frameNumber, 0, WZCOL_WHITE, pie_TRANSLUCENT | pie_NODEPTHWRITE, translucency, modelMatrix, viewMatrix);
+	PIELIGHT cTint = (psEffect->specific == 1) ? pal_RGBA(255, 55, 55, 255) : WZCOL_WHITE; pie_Draw3DShape(psEffect->imd, psEffect->frameNumber, 0, cTint, pie_TRANSLUCENT | pie_NODEPTHWRITE, translucency, modelMatrix, viewMatrix);
 }
 
 /** Renders the standard smoke effect - it is now scaled in real-time as well */

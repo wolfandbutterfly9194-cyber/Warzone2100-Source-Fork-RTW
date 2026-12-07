@@ -1563,6 +1563,52 @@ static void drawTiles(iView *player, LightingData& lightData, LightMap& lightmap
 		WZ_PROFILE_SCOPE(endSceneRenderPass);
 		        {
         extern int usaScavAwarenessSeconds;
+    {
+        extern bool usaGetPrinterActiveBeam(uint32_t printerId, Vector3i& outSpire, Vector3i& outUnit, float& outProg);
+        for (int p = 1; p < MAX_PLAYERS; ++p)
+        {
+            for (STRUCTURE* ps : apsStructLists.at(p))
+            {
+                if (!ps || ps->died || !ps->pStructureType || ps->pStructureType->id != "ScavMatterPrinter") continue;
+                Vector3i spW, unW; float bProg = 0.f;
+                if (!usaGetPrinterActiveBeam(ps->id, spW, unW, bProg)) continue;
+                Vector2i sp2, un2;
+                if (pie_RotateProjectWithPerspective(&spW, perspectiveViewMatrix, &sp2) > 0 &&
+                    pie_RotateProjectWithPerspective(&unW, perspectiveViewMatrix, &un2) > 0)
+                {
+                    PIELIGHT redOuter = pal_RGBA(255, 24, 24, 220);
+                    PIELIGHT redCore  = pal_RGBA(255, 210, 210, 255);
+                    for (int ox = -2; ox <= 2; ++ox) {
+                        iV_Line(sp2.x + ox, sp2.y, un2.x + ox * 3, un2.y, (ox == 0) ? redCore : redOuter);
+                    }
+                }
+                int rBox = 34, hBox = std::max<int>(8, static_cast<int>(bProg * 36.0f));
+                int baseY = unW.y - static_cast<int>(bProg * 24.0f);
+                Vector3i cB[4] = {
+                    Vector3i(unW.x - rBox, baseY, unW.z - rBox),
+                    Vector3i(unW.x + rBox, baseY, unW.z - rBox),
+                    Vector3i(unW.x + rBox, baseY, unW.z + rBox),
+                    Vector3i(unW.x - rBox, baseY, unW.z + rBox)
+                };
+                Vector2i pB[4], pT[4];
+                bool okCage = true;
+                for (int k = 0; k < 4; ++k) {
+                    Vector3i cT(cB[k].x, cB[k].y + hBox, cB[k].z);
+                    if (pie_RotateProjectWithPerspective(&cB[k], perspectiveViewMatrix, &pB[k]) <= 0 ||
+                        pie_RotateProjectWithPerspective(&cT, perspectiveViewMatrix, &pT[k]) <= 0) { okCage = false; break; }
+                }
+                if (okCage) {
+                    PIELIGHT cageCol = pal_RGBA(255, 42, 42, 245);
+                    for (int k = 0; k < 4; ++k) {
+                        int nk = (k + 1) % 4;
+                        iV_Line(pB[k].x, pB[k].y, pB[nk].x, pB[nk].y, cageCol);
+                        iV_Line(pT[k].x, pT[k].y, pT[nk].x, pT[nk].y, cageCol);
+                        iV_Line(pB[k].x, pB[k].y, pT[k].x, pT[k].y, cageCol);
+                    }
+                }
+            }
+        }
+    }
         extern bool usaLzSelectionPending;
         if (!usaLzSelectionPending && usaScavAwarenessSeconds > 0)
         {
@@ -1593,6 +1639,52 @@ static void drawTiles(iView *player, LightingData& lightData, LightMap& lightmap
 		gfx_api::WorldToScreenPSO::get().unbind_vertex_buffers(pScreenTriangleVBO);
 	}
     {
+    {
+        extern bool usaGetPrinterActiveBeam(uint32_t printerId, Vector3i& outSpire, Vector3i& outUnit, float& outProg);
+        for (int p = 1; p < MAX_PLAYERS; ++p)
+        {
+            for (STRUCTURE* ps : apsStructLists.at(p))
+            {
+                if (!ps || ps->died || !ps->pStructureType || ps->pStructureType->id != "ScavMatterPrinter") continue;
+                Vector3i spW, unW; float bProg = 0.f;
+                if (!usaGetPrinterActiveBeam(ps->id, spW, unW, bProg)) continue;
+                Vector2i sp2, un2;
+                if (pie_RotateProjectWithPerspective(&spW, perspectiveViewMatrix, &sp2) > 0 &&
+                    pie_RotateProjectWithPerspective(&unW, perspectiveViewMatrix, &un2) > 0)
+                {
+                    PIELIGHT redOuter = pal_RGBA(255, 24, 24, 220);
+                    PIELIGHT redCore  = pal_RGBA(255, 210, 210, 255);
+                    for (int ox = -2; ox <= 2; ++ox) {
+                        iV_Line(sp2.x + ox, sp2.y, un2.x + ox * 3, un2.y, (ox == 0) ? redCore : redOuter);
+                    }
+                }
+                int rBox = 34, hBox = std::max<int>(8, static_cast<int>(bProg * 36.0f));
+                int baseY = unW.y - static_cast<int>(bProg * 24.0f);
+                Vector3i cB[4] = {
+                    Vector3i(unW.x - rBox, baseY, unW.z - rBox),
+                    Vector3i(unW.x + rBox, baseY, unW.z - rBox),
+                    Vector3i(unW.x + rBox, baseY, unW.z + rBox),
+                    Vector3i(unW.x - rBox, baseY, unW.z + rBox)
+                };
+                Vector2i pB[4], pT[4];
+                bool okCage = true;
+                for (int k = 0; k < 4; ++k) {
+                    Vector3i cT(cB[k].x, cB[k].y + hBox, cB[k].z);
+                    if (pie_RotateProjectWithPerspective(&cB[k], perspectiveViewMatrix, &pB[k]) <= 0 ||
+                        pie_RotateProjectWithPerspective(&cT, perspectiveViewMatrix, &pT[k]) <= 0) { okCage = false; break; }
+                }
+                if (okCage) {
+                    PIELIGHT cageCol = pal_RGBA(255, 42, 42, 245);
+                    for (int k = 0; k < 4; ++k) {
+                        int nk = (k + 1) % 4;
+                        iV_Line(pB[k].x, pB[k].y, pB[nk].x, pB[nk].y, cageCol);
+                        iV_Line(pT[k].x, pT[k].y, pT[nk].x, pT[nk].y, cageCol);
+                        iV_Line(pB[k].x, pB[k].y, pT[k].x, pT[k].y, cageCol);
+                    }
+                }
+            }
+        }
+    }
         extern bool usaLzSelectionPending;
         extern int usaLzBoxMinX, usaLzBoxMaxX, usaLzBoxMinY, usaLzBoxMaxY;
         extern int usaBeachheadLzX, usaBeachheadLzY;
@@ -2807,7 +2899,7 @@ static PIELIGHT getBlueprintColour(STRUCT_STATES state)
 static void renderStructureTurrets(STRUCTURE *psStructure, const iIMDShape *strImd, PIELIGHT buildingBrightness, int pieFlag, int pieFlagData, int ecmFlag,
 	const glm::mat4 &modelMatrix, const glm::mat4 &viewMatrix)
 {
-	iIMDBaseShape *mountImd[MAX_WEAPONS] = { nullptr };
+	if (psStructure && psStructure->pStructureType && psStructure->pStructureType->id == "ScavMatterPrinter") return; iIMDBaseShape *mountImd[MAX_WEAPONS] = { nullptr };
 	iIMDBaseShape *weaponImd[MAX_WEAPONS] = { nullptr };
 	iIMDBaseShape *flashImd[MAX_WEAPONS] = { nullptr };
 

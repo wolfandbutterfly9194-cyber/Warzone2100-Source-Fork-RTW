@@ -1,4 +1,4 @@
-﻿#include <physfs.h>
+#include <physfs.h>
 #include "display.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -317,6 +317,13 @@ void usaApplyNativeBattleSetup()
             { mapWidth / 2,     std::max(22, (mapHeight * 18) / 100) }
         };
         ScavGen::generateAll(lzX, lzY, corridorValleys);
+        for (const auto& cv : corridorValleys) {
+            bool hasPrinter = false;
+            for (STRUCTURE* s : apsStructLists.at(1)) {
+                if (s && !s->died && s->pStructureType && s->pStructureType->id == "ScavMatterPrinter" && std::hypot(map_coord(s->pos.x) - cv.first, map_coord(s->pos.y) - cv.second) < 18.0) { hasPrinter = true; break; }
+            }
+            if (!hasPrinter) { spawnNativeStruct("ScavMatterPrinter", cv.first, cv.second, 1); }
+        }
         return;
     }
     if (camp.activeTargetIndex < 0 || camp.activeTargetIndex >= static_cast<int>(camp.states.size())) return;
@@ -547,7 +554,7 @@ void usaApplyNativeBattleSetup()
                         if (found) break;
                     }
                 }
-                spawnNativeStruct("A0BaBaFactory", fx, fy, 1);
+                spawnNativeStruct("ScavMatterPrinter", fx, fy, 1);
                 spawnNativeStruct("A0BaBaBunker", std::min(mapWidth - 6, fx + 3), fy, 1);
             }
 
@@ -838,7 +845,7 @@ void usaExportSessionResults(bool playerWon)
         // Spawn Small Scavenger Base at generated enemy anchor (Factory + Power + Bunkers + Perimeter Walls)
         int bx = enemyBases.empty() ? std::max(16, std::min(mapWidth - 16, mapWidth - lzX)) : enemyBases.front().first;
         int by = enemyBases.empty() ? std::max(16, std::min(mapHeight - 16, mapHeight - lzY)) : enemyBases.front().second;
-        spawnNativeStruct("A0BaBaFactory", bx, by, 1);
+        spawnNativeStruct("ScavMatterPrinter", bx, by, 1);
         spawnNativeStruct("A0BaBaPowerGenerator", bx - 4, by - 2, 1);
         spawnNativeStruct("A0BaBaBunker", bx - 5, by + 4, 1);
         spawnNativeStruct("A0BaBaBunker", bx + 5, by + 4, 1);

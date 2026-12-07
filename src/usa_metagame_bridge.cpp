@@ -1,4 +1,11 @@
-﻿#include <array>
+#include <unordered_map>
+static std::unordered_map<uint32_t, float> sDroidPrintProgressMap;
+float usaGetDroidPrintProgress(uint32_t droidId) {
+    auto it = sDroidPrintProgressMap.find(droidId);
+    return (it != sDroidPrintProgressMap.end()) ? it->second : 1.0f;
+}
+#include "effects.h"
+#include <array>
 #include "projectile.h"
 #include "display3d.h"
 #include "usa_unit_editor.h"
@@ -1266,6 +1273,136 @@ void updateUsaInGameHud()
         }
         return;
     }
+        {
+        extern void usaSetPrinterBeam(uint32_t id, Vector3i sp, Vector3i un, float pr);
+        extern void usaClearPrinterBeam(uint32_t id);
+        extern void usaClearAllPrinterBeams();
+        struct ActivePrintJob { uint32_t droidId; int player; uint32_t startMs; int groundZ; int targetX; int targetY; uint32_t printerId; };
+        struct PrinterState { int slotIdx; uint32_t activeDroidId; std::vector<uint32_t> stagedIds; };
+        static std::vector<ActivePrintJob> sActivePrints;
+        static std::unordered_map<uint32_t, PrinterState> sPrinterStates;
+        static uint32_t sLastSparkTick = 0, sLastChimneySmoke = 0;
+        if (gameTime < 100) { sActivePrints.clear(); sPrinterStates.clear(); sDroidPrintProgressMap.clear(); usaClearAllPrinterBeams(); sLastSparkTick = 0; sLastChimneySmoke = 0; }
+        if (!gamePaused() && gameTime > 1000)
+        {
+            if ((gameTime - sLastChimneySmoke) >= 420)
+            {
+                sLastChimneySmoke = gameTime;
+                for (int p = 1; p < MAX_PLAYERS; ++p)
+                {
+                    for (STRUCTURE* ps : apsStructLists.at(p))
+                    {
+                        if (!ps || ps->died || ps->status != SS_BUILT || !ps->pStructureType || ps->pStructureType->id != "ScavMatterPrinter") continue;
+                        Vector3i ch1(ps->pos.x - 106, ps->pos.z + 158, ps->pos.y + 42);
+                        effectGiveAuxVar(115);
+                        addEffect(&ch1, EFFECT_SMOKE, SMOKE_TYPE_DRIFTING, false, nullptr, 0, gameTime);
+                        Vector3i ch2(ps->pos.x - 106, ps->pos.z + 148, ps->pos.y + 82);
+                        effectGiveAuxVar(105);
+                        addEffect(&ch2, EFFECT_SMOKE, SMOKE_TYPE_DRIFTING, false, nullptr, 0, gameTime);
+                        Vector3i arcPos(ps->pos.x + 15, ps->pos.z + 174, ps->pos.y + 10);
+                        addEffect(&arcPos, EFFECT_EXPLOSION, EXPLOSION_TYPE_DISCOVERY, false, nullptr, 0, gameTime);
+                    }
+                }
+            }
+            // 1. Update active ground-up crimson construction prints (1350ms per unit)
+            if ((gameTime - sLastSparkTick) >= 75)
+            {
+                sLastSparkTick = gameTime;
+                for (size_t idx = 0; idx < sActivePrints.size(); )
+                {
+                    auto& job = sActivePrints[idx];
+                    DROID* jd = IdToDroid(job.droidId, job.player);
+                    if (!jd || jd->died) {
+                        sDroidPrintProgressMap.erase(job.droidId); usaClearPrinterBeam(job.printerId);
+                        auto pit = sPrinterStates.find(job.printerId);
+                        if (pit != sPrinterStates.end() && pit->second.activeDroidId == job.droidId) pit->second.activeDroidId = 0;
+                        sActivePrints.erase(sActivePrints.begin() + idx);
+                        continue;
+                    }
+                    float prog = std::min<float>(1.0f, float(gameTime - job.startMs) / 1350.0f);
+                    sDroidPrintProgressMap[job.droidId] = prog;
+                    jd->pos.z = job.groundZ;
+                    if (STRUCTURE* pr = IdToStruct(job.printerId, job.player)) { usaSetPrinterBeam(job.printerId, Vector3i(pr->pos.x + 15, pr->pos.z + 172, -(pr->pos.y - 10)), Vector3i(jd->pos.x, job.groundZ + static_cast<int>(prog * 24.0f), -jd->pos.y), prog); }
+                    if (prog >= 1.0f) {
+                        sDroidPrintProgressMap.erase(job.droidId); usaClearPrinterBeam(job.printerId);
+                        auto pit = sPrinterStates.find(job.printerId);
+                        if (pit != sPrinterStates.end()) {
+                            pit->second.activeDroidId = 0;
+                            pit->second.stagedIds.push_back(job.droidId);
+                            // Once all 8 staging slots around the Matter Printer are printed, launch the full staged wave!
+                            if (pit->second.stagedIds.size() >= 8) {
+                                for (uint32_t sid : pit->second.stagedIds) {
+                                    if (DROID* sd = IdToDroid(sid, job.player)) {
+                                        if (!sd->died) orderDroidLoc(sd, DORDER_SCOUT, job.targetX, job.targetY, ModeImmediate);
+                                    }
+                                }
+                                pit->second.stagedIds.clear();
+                            }
+                        }
+                        sActivePrints.erase(sActivePrints.begin() + idx);
+                    }
+                    else { ++idx; }
+                }
+            }
+
+            // 2. Each ScavMatterPrinter builds 1 unit at a time in sequence across 8 perimeter slots around the structure
+            static const int ringDx[8] = { -160,   0,  160,  220,  160,    0, -160, -220 };
+            static const int ringDy[8] = { -210, -220, -210,    0,  210,  220,  210,    0 };
+            static const uint16_t ringDir[8] = { 32768, 32768, 32768, 16384, 0, 0, 0, 49152 };
+            struct PrintDef { const char* name; const char* body; const char* prop; const char* weap; };
+            static const PrintDef pDefs[] = {
+                { "Printed Trike", "B4body-sml-trike01", "BaBaProp", "BaBaMG" },
+                { "Printed Buggy", "B3body-sml-buggy01", "BaBaProp", "BaBaMG" },
+                { "Printed Rocket Buggy", "B3bodyRKbuggy01", "BaBaProp", "BabaPitRocket" },
+                { "Printed Cannon Truck", "ScavTruckBody", "BaBaProp", "BaBaCannon" },
+                { "Printed Raider", "B1BaBaPerson01", "BaBaLegs", "BaBaMG" }
+            };
+            DROID* p0Target = nullptr;
+            for (DROID* d0 : apsDroidLists.at(0)) { if (d0 && !d0->died) { p0Target = d0; break; } }
+            int atkX = p0Target ? p0Target->pos.x : world_coord(mapWidth / 2);
+            int atkY = p0Target ? p0Target->pos.y : world_coord(mapHeight - 16);
+
+            for (int p = 1; p < MAX_PLAYERS; ++p)
+            {
+                if (apsDroidLists.at(p).size() >= 64) continue;
+                for (STRUCTURE* ps : apsStructLists.at(p))
+                {
+                    if (!ps || ps->died || ps->status != SS_BUILT || !ps->pStructureType || ps->pStructureType->id != "ScavMatterPrinter") continue;
+                    auto& pst = sPrinterStates[ps->id];
+                    if (pst.activeDroidId != 0 && IdToDroid(pst.activeDroidId, p) != nullptr) continue;
+                    pst.activeDroidId = 0;
+
+                    int slot = pst.slotIdx % 8;
+                    pst.slotIdx++;
+                    const auto& pd = pDefs[(++simSpawnSeq) % 5];
+                    int bi = getCompFromID(COMP_BODY, WzString::fromUtf8(pd.body)); if (bi < 0) bi = getCompFromID(COMP_BODY, WzString::fromUtf8("Body1REC"));
+                    int pi = getCompFromID(COMP_PROPULSION, WzString::fromUtf8(pd.prop)); if (pi < 0) pi = getCompFromID(COMP_PROPULSION, WzString::fromUtf8("wheeled01"));
+                    int wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8(pd.weap)); if (wi < 0) wi = getCompFromID(COMP_WEAPON, WzString::fromUtf8("MG1Mk1"));
+                    if (bi < 0 || pi < 0) continue;
+
+                    auto ut = std::make_unique<DROID_TEMPLATE>();
+                    ut->name = WzString::fromUtf8(pd.name); ut->id = WzString::fromUtf8("ScavPrint_" + std::to_string(simSpawnSeq));
+                    for (int c = 0; c < DROID_MAXCOMP; ++c) ut->asParts[c] = 0;
+                    ut->asParts[COMP_BODY] = bi; ut->asParts[COMP_PROPULSION] = pi;
+                    if (wi >= 0) { ut->numWeaps = 1; *(ut->asWeaps) = wi; }
+                    ut->droidType = droidTemplateType(ut.get());
+                    if (DROID_TEMPLATE* pt = addTemplate(p, std::move(ut))) {
+                        int sx = std::max(TILE_UNITS * 4, std::min(world_coord(mapWidth - 4), ps->pos.x + ringDx[slot]));
+                        int sy = std::max(TILE_UNITS * 4, std::min(world_coord(mapHeight - 4), ps->pos.y + ringDy[slot]));
+                        if (DROID* sc = reallyBuildDroid(pt, Position(sx, sy, 0), p, false)) {
+                            int gz = map_Height(sx, sy);
+                            sc->pos.z = gz;
+                            sc->rot.direction = ringDir[slot];
+                            addDroid(sc, apsDroidLists);
+                            pst.activeDroidId = sc->id;
+                            sDroidPrintProgressMap[sc->id] = 0.05f;
+                            sActivePrints.push_back({ sc->id, p, gameTime, gz, atkX, atkY, ps->id });
+                        }
+                    }
+                }
+            }
+        }
+    }
     if (bUsaTacOpsMode && psWScreen != nullptr && psWScreen->psForm != nullptr)
     {
         static bool tacHudAttached = false;
@@ -1732,3 +1869,17 @@ void updateUsaInGameHud()
 }
 
 bool usaEnsureOverworldDesignAssets() { return usaEnsureOverworldDesignAssetsInternal(); }
+
+struct PrinterBeamTarget { Vector3i spirePos; Vector3i unitPos; float prog; };
+std::unordered_map<uint32_t, PrinterBeamTarget> sPrinterBeamMap;
+bool usaGetPrinterActiveBeam(uint32_t printerId, Vector3i& outSpire, Vector3i& outUnit, float& outProg) {
+    auto it = sPrinterBeamMap.find(printerId);
+    if (it == sPrinterBeamMap.end()) return false;
+    outSpire = it->second.spirePos;
+    outUnit = it->second.unitPos;
+    outProg = it->second.prog;
+    return true;
+}
+void usaSetPrinterBeam(uint32_t id, Vector3i sp, Vector3i un, float pr) { sPrinterBeamMap[id] = { sp, un, pr }; }
+void usaClearPrinterBeam(uint32_t id) { sPrinterBeamMap.erase(id); }
+void usaClearAllPrinterBeams() { sPrinterBeamMap.clear(); }

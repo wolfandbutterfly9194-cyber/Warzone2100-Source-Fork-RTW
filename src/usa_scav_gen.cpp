@@ -14,8 +14,10 @@
 #include <string>
 #include <vector>
 
+extern iIMDBaseShape* modelGet(const WzString& filename);
 namespace
 {
+
     STRUCTURE_STATS* findStats(const std::string& id)
     {
         for (UDWORD i = 0; i < numStructureStats; ++i)
@@ -70,14 +72,14 @@ namespace
         for (int tx = minX; tx <= maxX - w + 1; ++tx)
             for (int ty = minY; ty <= maxY - b + 1; ++ty)
             {
-                if (!canPlaceFootprint(tx, ty, w, b, 1, 55)) continue;
+                int maxSl = (id == "ScavMatterPrinter") ? 260 : 55; int pad = (id == "ScavMatterPrinter") ? 0 : 1; if (!canPlaceFootprint(tx, ty, w, b, pad, maxSl)) continue;
                 int d = std::abs(tx - prefX) + std::abs(ty - prefY);
                 if (d < bestDist) { bestDist = d; bestX = tx; bestY = ty; }
             }
         if (bestX < 0) return nullptr;
         int wx = world_coord(bestX) + ((w % 2 == 0) ? 0 : (TILE_UNITS / 2));
         int wy = world_coord(bestY) + ((b % 2 == 0) ? 0 : (TILE_UNITS / 2));
-        if (!validLocation(psStats, Vector2i(wx, wy), 0, 1, false)) return nullptr;
+        if (id != "ScavMatterPrinter" && !validLocation(psStats, Vector2i(wx, wy), 0, 1, false)) return nullptr;
         STRUCTURE* s = buildStructureDir(psStats, static_cast<UDWORD>(wx), static_cast<UDWORD>(wy), 0, 1, true);
         if (s) { s->status = SS_BUILT; s->body = s->structureBody(); }
         return s;
@@ -108,6 +110,7 @@ namespace
                 }
     }
 }
+extern iIMDBaseShape* modelGet(const WzString& filename);
 namespace ScavGen
 {
     void buildCompound(int cx, int cy, bool majorFortress)
@@ -132,8 +135,8 @@ namespace ScavGen
         }
 
         int minX = cx - r + 2, maxX = cx + r - 2, minY = cy - r + 2, maxY = cy + r - 2;
-        placeInsideBox("A0BaBaFactory", cx - 3, cy - 3, minX, maxX, minY, maxY);
-        placeInsideBox("A0BaBaFactory", cx + 3, cy - 3, minX, maxX, minY, maxY);
+        placeInsideBox("ScavMatterPrinter", cx - 3, cy - 3, minX - 2, maxX + 2, minY - 2, maxY + 2);
+        placeInsideBox("ScavMatterPrinter", cx + 3, cy - 3, minX - 2, maxX + 2, minY - 2, maxY + 2);
         placeInsideBox("A0BaBaPowerGenerator", cx, cy - 4, minX, maxX, minY, maxY);
         placeInsideBox("A0BaBaPowerGenerator", cx, cy - 2, minX, maxX, minY, maxY);
         placeInsideBox("Sys-SensoTower01", cx, cy, minX, maxX, minY, maxY);

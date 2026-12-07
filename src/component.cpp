@@ -1,3 +1,5 @@
+#include <cstdint>
+extern float usaGetDroidPrintProgress(uint32_t droidId);
 #include "usa_unit_editor.h"
 /*
 	This file is part of Warzone 2100.
